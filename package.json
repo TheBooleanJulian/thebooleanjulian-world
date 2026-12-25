@@ -1,0 +1,35 @@
+{
+  "name": "@thebooleanjulian/world",
+  "version": "0.1.0",
+  "private": true,
+  "description": "The Singapore that TheBooleanJulian's games share: roads, streets and the built map, car physics, traffic, sky, weather and sound. Used by Straits Run and Shin Sekai.",
+  "license": "SEE LICENSE IN LICENSE",
+  "type": "module",
+  "exports": {
+    "./*.ts": { "types": "./src/*.ts", "default": "./dist/*.js" },
+    "./map/*": "./public/map/*",
+    "./roads/*.bin": "./public/roads/*.bin",
+    "./package.json": "./package.json"
+  },
+  "files": ["src", "dist", "public", "tools/assets.mjs", "LICENSE", "COMMERCIAL-LICENSE.md", "data/roads/LICENSE.md"],
+  "scripts": {
+    "build": "tsc -p tsconfig.build.json",
+    "prepare": "npm run -s build",
+    "typecheck": "tsc --noEmit",
+    "test": "node --experimental-strip-types --disable-warning=ExperimentalWarning --test tests/*.test.ts",
+    "import:roads": "node tools/import-roads.mjs",
+    "import:island": "node tools/import-island.mjs",
+    "import:streets": "node tools/import-streets.mjs",
+    "fetch:osm": "node tools/fetch-osm.mjs",
+    "build:network": "node --experimental-strip-types --no-warnings tools/build-network.ts",
+    "build:map": "node --experimental-strip-types --no-warnings --max-old-space-size=6000 --stack-size=4000 tools/build-map.ts",
+    "build:decks": "node --experimental-strip-types --no-warnings --max-old-space-size=6000 tools/build-decks.ts",
+    "build:junctions": "node --experimental-strip-types --no-warnings --max-old-space-size=6000 tools/build-junctions.ts",
+    "build:buses": "node --experimental-strip-types --no-warnings --max-old-space-size=6000 tools/build-buses.ts",
+    "build:parts": "node --experimental-strip-types --no-warnings --max-old-space-size=6000 tools/build-parts.ts",
+    "build:cameras": "node --experimental-strip-types tools/build-cameras.ts",
+    "check:roads": "node --experimental-strip-types --no-warnings tools/check-roads.ts"
+  },
+  "peerDependencies": { "three": "^0.188.0", "@dimforge/rapier3d-compat": "^0.21.0" },
+  "devDependencies": { "three": "^0.188.0", "@dimforge/rapier3d-compat": "^0.21.0", "@types/three": "^0.188.0", "typescript": "^7.1.2" }
+}
