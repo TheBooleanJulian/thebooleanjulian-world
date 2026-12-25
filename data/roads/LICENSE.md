@@ -11,3 +11,6 @@
 - `public/map/terrain.bin` is made from the Copernicus DEM GLO-30, smoothed: © DLR e.V. 2010-2014 and © Airbus Defence and Space GmbH 2014-2018,
   provided under COPERNICUS by the European Union and ESA; all rights reserved. The organisations in charge of the Copernicus programme by law or by
   delegation do not incur any liability for any use of the Copernicus WorldDEM-30.
+- `public/map/parking.json`: the public roadside parking lots contain URA's lot outlines (25 December 2026), made available under the terms of the
+  [Singapore Open Data Licence 1.0](https://datamall.lta.gov.sg/content/datamall/en/SingaporeOpenDataLicence.html); the other lots are placed on streets that
+  OpenStreetMap says have parking (ODbL, as above). Made by `tools/build-parking.ts`.
