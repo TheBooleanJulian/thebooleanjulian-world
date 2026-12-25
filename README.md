@@ -55,6 +55,8 @@ Run `build:buses` after every `build:map` too: it writes `public/map/buses.json`
 Run `build:parts` after every `build:map` too: it adds the finer buildings. Mappers have drawn over 9,000 pieces of buildings with their own heights, roofs and colours (the cab of Changi's control tower, the blocks of The Interlace), and about 7,000 roof shapes. A building with pieces is drawn from those; one that a road runs under stands above it on columns. A few landmarks whose shape the data can't say (Jewel, the Flyer, Marina Bay Sands, ArtScience Museum, the Supertrees, the two glasshouses, the National Stadium, the Esplanade) get a shape of their own in `src/game/shapes.ts`, on the map's outline and at their published or mapped height. They are our own simplified models, without names or logos.
 
 
+Run `build:parking` after every `build:junctions`: it writes `public/map/parking.json`, the roadside lots, about 10,600 on 1,000 streets. Some 9,600 are public lots where they really are, from URA's outlines of 25 December 2026; the rest fill streets that OpenStreetMap says have parking and URA's file does not. To renew them, put URA's [parking lot outlines](https://data.gov.sg/datasets/d_d959102fa76d58f2de276bfbb7e8f68e/view) at `data/source/ura-parking.geojson` and run it again. Lots in URA's off-street carparks are left out for now. A lot is left out where the game's street has no room for it. `src/game/parking.ts` holds the measurements and `src/traffic/parked.ts` the cars; the same lot always holds the same car, for everyone online.
+
 Run `build:decks` after every `build:map`: it works out the footbridges again from the same map data, putting each one over or under a road as the map's layer numbers say, and level where it crosses only water.
 
 Run `build:network` before every `build:map`, because the second one edits the first one's file. The three source files are too big for the
@@ -95,7 +97,7 @@ as long as the game is public; the game's credits link to them. **Keep our own c
 | `src/roads/`, `src/vehicle/`, `src/input/`, `src/core/`, `src/audio/`, `src/traffic/` | Road and street building, collision, car physics and damage, controls, camera, quality, sky, weather, sound, traffic and buses |
 | `src/game/` | The map: loading it in squares (`island.ts`), streets, buildings, junctions, furniture, trees, signs, ground and water, speed cameras, spots to check |
 | `src/ui/` | The minimap, the full map and the warning lamps |
-| `tools/`, `data/roads/` | The map pipeline and its data |
+| `tools/`, `data/roads/` | The map pipeline and its data (including URA's parking lots, see `data/roads/LICENSE.md`) |
 | `public/map/`, `public/roads/` | The built map that games load |
 
 ## License
