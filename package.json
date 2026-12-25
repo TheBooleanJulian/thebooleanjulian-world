@@ -1,17 +1,28 @@
 {
   "name": "@thebooleanjulian/world",
-  "version": "0.1.0",
+  "version": "0.2.0",
   "private": true,
   "description": "The Singapore that TheBooleanJulian's games share: roads, streets and the built map, car physics, traffic, sky, weather and sound. Used by Straits Run and Shin Sekai.",
   "license": "SEE LICENSE IN LICENSE",
   "type": "module",
   "exports": {
-    "./*.ts": { "types": "./src/*.ts", "default": "./dist/*.js" },
+    "./*.ts": {
+      "types": "./src/*.ts",
+      "default": "./dist/*.js"
+    },
     "./map/*": "./public/map/*",
     "./roads/*.bin": "./public/roads/*.bin",
     "./package.json": "./package.json"
   },
-  "files": ["src", "dist", "public", "tools/assets.mjs", "LICENSE", "COMMERCIAL-LICENSE.md", "data/roads/LICENSE.md"],
+  "files": [
+    "src",
+    "dist",
+    "public",
+    "tools/assets.mjs",
+    "LICENSE",
+    "COMMERCIAL-LICENSE.md",
+    "data/roads/LICENSE.md"
+  ],
   "scripts": {
     "build": "tsc -p tsconfig.build.json",
     "prepare": "npm run -s build",
@@ -28,8 +39,17 @@
     "build:buses": "node --experimental-strip-types --no-warnings --max-old-space-size=6000 tools/build-buses.ts",
     "build:parts": "node --experimental-strip-types --no-warnings --max-old-space-size=6000 tools/build-parts.ts",
     "build:cameras": "node --experimental-strip-types tools/build-cameras.ts",
-    "check:roads": "node --experimental-strip-types --no-warnings tools/check-roads.ts"
+    "check:roads": "node --experimental-strip-types --no-warnings tools/check-roads.ts",
+    "build:parking": "node --experimental-strip-types --no-warnings --max-old-space-size=6000 tools/build-parking.ts"
   },
-  "peerDependencies": { "three": "^0.188.0", "@dimforge/rapier3d-compat": "^0.21.0" },
-  "devDependencies": { "three": "^0.188.0", "@dimforge/rapier3d-compat": "^0.21.0", "@types/three": "^0.188.0", "typescript": "^7.1.2" }
+  "peerDependencies": {
+    "three": "^0.188.0",
+    "@dimforge/rapier3d-compat": "^0.21.0"
+  },
+  "devDependencies": {
+    "three": "^0.188.0",
+    "@dimforge/rapier3d-compat": "^0.21.0",
+    "@types/three": "^0.188.0",
+    "typescript": "^7.1.2"
+  }
 }
