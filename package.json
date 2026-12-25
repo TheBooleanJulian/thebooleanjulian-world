@@ -1,5 +1,5 @@
 {
-  "name": "@tbj/world",
+  "name": "@thebooleanjulian/world",
   "version": "0.1.0",
   "private": true,
   "description": "The Singapore that TheBooleanJulian's games share: roads, streets and the built map, car physics, traffic, sky, weather and sound. Used by Straits Run and Shin Sekai.",

@@ -1,4 +1,4 @@
-# TBJ World
+# TheBooleanJulian World
 
 The Singapore that TheBooleanJulian's games share: the expressways and every public street, building, junction, traffic
 light, bus stop, footbridge, water and hill from OpenStreetMap and Copernicus, and the engine that drives on it (road and
@@ -11,14 +11,14 @@ It started as Straits Run's own `src/` and map, moved here on 25 December 2026 s
 ## Using it in a game
 
 ```
-npm install github:TheBooleanJulian/tbj-world#v0.1.0
+npm install github:TheBooleanJulian/thebooleanjulian-world#v0.1.0
 ```
 
-- Import modules by path, as `@tbj/world/<folder>/<file>.ts` (for example `@tbj/world/game/island.ts`). TypeScript reads
+- Import modules by path, as `@thebooleanjulian/world/<folder>/<file>.ts` (for example `@thebooleanjulian/world/game/island.ts`). TypeScript reads
   the sources in `src/`; Node, Vite and the tests load the JavaScript that `npm run build` writes to `dist/` (it runs on
   install).
 - Copy the built map into the game's public folder before dev, build and test, and keep the copy out of git:
-  `node node_modules/@tbj/world/tools/assets.mjs public`. The game then serves it as `/map/` and `/roads/`.
+  `node node_modules/@thebooleanjulian/world/tools/assets.mjs public`. The game then serves it as `/map/` and `/roads/`.
 - Pin a tag. A change here reaches a game only when that game moves to the new tag in a pull request.
 
 ## Rules
