@@ -114,7 +114,9 @@ export function buildChunk(ref: ChunkRef, index: StripIndex, wet?: (x: number, z
       const hi = st.half[i] * side, hj = st.half[j] * side;
       const out = WALL_T * side, drop = high ? DECK : Math.max(0.3, st.up[i] + 0.3), dropJ = high ? DECK : Math.max(0.3, st.up[j] + 0.3);
       if (rail) face(at(i, hi + out * 1.6, -drop), at(j, hj + out * 1.6, -dropJ), at(j, hj, 0), at(i, hi, 0), 0.36); else if (need || high) face(at(i, hi + out, -drop), at(j, hj + out, -dropJ), at(j, hj + out, 0), at(i, hi + out, 0), high ? 0.62 : 0.4);
-      if (tunnel) face(at(i, hi + out, -drop), at(j, hj + out, -dropJ), at(j, hj + out, TUNNEL_H + 0.8), at(i, hi + out, TUNNEL_H + 0.8), 0.45);
+      // The lining outside a tunnel wall: only where that wall stands. A ramp's mouth has none, so there is no lining there either.
+      if (tunnel && need) { const [u0, u1] = reach(i, j, side, bit), R = (u: number) => lerp(st.half[i], st.half[j], u) * side + out, D = (k: number) => (high ? DECK : Math.max(0.3, st.up[k] + 0.3));
+        face(along(i, u0, R(u0), -D(i)), along(i, u1, R(u1), -D(j)), along(i, u1, R(u1), TUNNEL_H + 0.8), along(i, u0, R(u0), TUNNEL_H + 0.8), 0.45); }
     }
     const h = st.half[i], g = st.half[j];
     if (high) quad(solid, at(i, h, -DECK), at(i, -h, -DECK), at(j, -g, -DECK), at(j, g, -DECK), 0.45);
