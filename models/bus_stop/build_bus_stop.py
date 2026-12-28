@@ -363,6 +363,7 @@ def main():
             total += p.count()
         size = [max(v[k] for p in made.values() for v in p.v) - min(v[k] for p in made.values() for v in p.v) for k in range(3)]
         print(name, 'triangles', total, {k: p.count() for k, p in made.items()}, 'x, z, y size', [round(v, 2) for v in size])
+    bpy.context.preferences.filepaths.save_version = 0  # no .blend1 backup next to it
     bpy.ops.wm.save_as_mainfile(filepath=os.path.join(HERE, 'bus_stop.blend'), compress=True)
     bpy.ops.export_scene.gltf(filepath=os.path.join(HERE, 'bus_stop.glb'), export_format='GLB', export_yup=True)
     print('glb bytes', os.path.getsize(os.path.join(HERE, 'bus_stop.glb')))

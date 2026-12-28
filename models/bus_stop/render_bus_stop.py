@@ -60,8 +60,8 @@ for stop, pole, seat in (('Flat', 4.65, .76), ('Curved', 5.05, -1.5)):
     rows = [
         [shot(f'{n}-front', (.3, 1.6, 15), mid, ortho=11), shot(f'{n}-rear', (.3, 1.6, -15), mid, ortho=11), shot(f'{n}-left', (-15, 1.6, 0), (0, 1.6, 0), ortho=6.5), shot(f'{n}-right', (15, 1.6, 0), (0, 1.6, 0), ortho=6.5)],
         [shot(f'{n}-front-left', (-9.8, 2.2, 10.4), mid), shot(f'{n}-front-right', (10.4, 2.2, 9.8), mid), shot(f'{n}-rear-left', (-9.8, 2.4, -10.4), mid), shot(f'{n}-rear-right', (10.4, 2.4, -9.8), mid)],
-        [shot(f'{n}-pole', (pole - 3.4, 1.9, 5.2), (pole, 1.65, .84), 44), shot(f'{n}-bollard', (.1, 1.0, 2.9), (1.15 if n == 'flat' else 1.25, .72, 1.1), 50), shot(f'{n}-bench', (seat - 1.5, 1.35, 1.9), (seat, .5, -.4), 45), shot(f'{n}-under', (-6.2, 1.5, 1.9), (0, 1.9, -.2), 32)],
-        [shot(f'{n}-street', (-7.5, 1.7, 3.0), (0, 1.6, .2), 35), shot(f'{n}-above', (-7, 9, 9), (.3, 0, 0)), shot(f'{n}-notice', (-1.8, 1.6, 2.0), (-2.2 if n == 'flat' else -1.5, 1.4, -.8), 45), shot(f'{n}-signs', (pole - 2.6, 2.3, 3.0), (pole, 2.58, .84), 62)],
+        [shot(f'{n}-pole', (pole - 3.4, 1.9, 5.2), (pole, 1.7, .84), 38), shot(f'{n}-bollard', (.1, 1.0, 2.9), (1.15 if n == 'flat' else 1.25, .72, 1.1), 50), shot(f'{n}-bench', (seat - 1.5, 1.35, 1.9), (seat, .5, -.4), 45), shot(f'{n}-under', (-6.2, 1.5, 1.9), (0, 1.9, -.2), 32)],
+        [shot(f'{n}-street', (-7.5, 1.7, 3.0), (0, 1.6, .2), 35), shot(f'{n}-above', (-7, 9, 9), (.3, 0, 0)), shot(f'{n}-notice', (-1.8, 1.6, 2.0), (-2.2 if n == 'flat' else -1.5, 1.4, -.8), 45), shot(f'{n}-signs', (pole - 1.7, 2.3, 4.0), (pole, 2.58, .84), 62)],
     ]
     sheet = np.concatenate([np.concatenate(r, axis=1) for r in rows[::-1]], axis=0)
     img = bpy.data.images.new('sheet', sheet.shape[1], sheet.shape[0])
