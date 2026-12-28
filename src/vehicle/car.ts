@@ -75,7 +75,7 @@ export class Car {
     const make = (desc: RAPIER.ColliderDesc) => this.world.createCollider(desc.setDensity(0).setCollisionGroups(GROUP.car).setFriction(0.3).setRestitution(0.05), this.body);
     if (sort === 'box' || sort === 'thin') { const low = 0.28, l = Math.max(L * 0.6, L - crush[0] - crush[1]) / 2, w = Math.max(0.12, W / 2 - 0.1), t = Math.max(0.1, (H - low) / 2 - 0.1); return make(RAPIER.ColliderDesc.roundCuboid(w, t, l - 0.1, 0.1).setTranslation(0, base + low + t + 0.1, (crush[0] - crush[1]) / 2)); }
     const up = sort ? H / 1.42 : 1, wide = sort ? W / 1.8 : 1, long = sort ? L / 4.6 : 1; // the player's own car is the pattern; others are stretched to their size
-    const at = (x: number, y: number, z: number) => { let zz = z; for (const k of [0, 1]) { const end = k ? h - z : z + h; if (end > 1.05 || !crush[k]) continue; const side = Math.max(0.35, Math.min(1.65, 1 + lean[k] * Math.sign(x) * 0.65)), give = crush[k] * side * (1 - end / 1.05) ** 0.6; zz += k ? -give : give; } pts.push(x, base + (y > 0.5 ? y * up : y), zz); };
+    const at = (x: number, y: number, z: number) => { let zz = z; for (const k of [0, 1]) { const end = k ? h - z : z + h; if (end > 1.05 || !crush[k] || y < 0.5) continue; const side = Math.max(0.35, Math.min(1.65, 1 + lean[k] * Math.sign(x) * 0.65)), give = crush[k] * side * (1 - end / 1.05) ** 0.6; zz += k ? -give : give; } pts.push(x, base + (y > 0.5 ? y * up : y), zz); };
     for (const s of [-1, 1]) {
       const x = s * (W / 2 - 0.02);
       at(x * 0.93, 0.22, -h); at(x * 0.93, 0.7, -h); at(x, 0.24, -h + 0.25); at(x, 0.86, -h + 0.4); at(x, 0.95, -0.98 * long); // nose, bumper and bonnet
