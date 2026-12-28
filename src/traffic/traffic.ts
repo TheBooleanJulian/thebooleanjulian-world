@@ -21,6 +21,11 @@ export const KINDS: Kind[] = [
   { id: 'lorry', length: 7.5, width: 2.3, height: 3.0, mass: 6000, speed: 17, slow: true, share: 0.1 },
   { id: 'bus', length: 11.6, width: 2.5, height: 3.8, mass: 12000, speed: 16.5, slow: true, share: 0.06 },
 ];
+/** How heavy traffic vehicles are to the physics, as a share of their kerb weight: lighter NPC cars are pushed about more in a knock,
+ * while path-following keeps them steady on the road. */
+export const TRAFFIC_MASS = 0.7;
+/** The mass a traffic vehicle of this kind has to the physics: its kerb weight scaled by TRAFFIC_MASS. */
+export const trafficMass = (k: Kind) => k.mass * TRAFFIC_MASS;
 /** Two-wheelers, kept apart from KINDS because they have their own rules. share: of all traffic, for motorcycles (about one vehicle in
  * seven in Singapore is one, a little fewer on an expressway). Bicycles and e-scooters only ride on town roads, at the kerb side. */
 export const RIDERS = {
@@ -457,7 +462,7 @@ export class Traffic {
   protected shape(c: Vehicle) {
     const b = c.body!; for (let i = b.numColliders() - 1; i >= 0; i--) this.world!.removeCollider(b.collider(i), false);
     const k = size(c.model), h = k.height, box = c.dents ? boxFor(c.dents, k.length) : { length: k.length, shift: 0 };
-    this.world!.createCollider(RAPIER.ColliderDesc.roundCuboid(k.width / 2 - 0.1, (h - 0.35) / 2 - 0.1, box.length / 2 - 0.1, 0.1).setTranslation(0, 0.35 + (h - 0.35) / 2, box.shift).setMass(c.kind.mass * k.length / c.kind.length).setCollisionGroups(this.group).setFriction(0.3).setRestitution(0.1), b);
+    this.world!.createCollider(RAPIER.ColliderDesc.roundCuboid(k.width / 2 - 0.1, (h - 0.35) / 2 - 0.1, box.length / 2 - 0.1, 0.1).setTranslation(0, 0.35 + (h - 0.35) / 2, box.shift).setMass(trafficMass(c.kind) * k.length / c.kind.length).setCollisionGroups(this.group).setFriction(0.3).setRestitution(0.1), b);
   }
   /** The trailer gets a body of its own, driven to where it is dragged. */
   private steerTrailer(tr: Trailer) {
@@ -471,7 +476,7 @@ export class Traffic {
     // A vehicle another player runs is only knocked out of their hands by this player's own car: then this page runs it.
     for (const c of this.cars) if (c.from !== undefined && c.body && c.pre) { const v = c.body.linvel(), near = Math.hypot(this.at.x - c.x, this.at.z - c.z) < (c.length + this.at.length) / 2 + 2.5; if (near && Math.hypot(v.x - c.pre.x, v.z - c.pre.z) > 0.6) { c.from = undefined; c.news = undefined; c.turn = (c.turn ?? 0) + 1; c.due = 0; c.seen ??= new Set(); } else c.pre = undefined; }
     // A knock: the body's velocity after the step is not what it was given. Two-wheelers fall over rather than dent.
-    for (const c of this.cars) if (c.body && c.pre && !twoWheel(c.kind)) { const v = c.body.linvel(), d = (c.dents ??= fresh()), had = [d.frontOff, d.rearOff]; if (knock(d, v.x - c.pre.x, v.z - c.pre.z, c.yaw, c.length, c.kind.mass)) { if (this.bangs.length < 12) this.bangs.push({ x: c.x, y: c.y + 0.5, z: c.z, vx: v.x, vz: v.z, hard: Math.hypot(v.x - c.pre.x, v.z - c.pre.z), own: Math.hypot(this.at.x - c.x, this.at.z - c.z) < (c.length + this.at.length) / 2 + 2.5 }); if (c.model.body.type === 'car') { if (d.frontOff && !had[0]) this.shed.push({ car: c, end: -1 }); if (d.rearOff && !had[1]) this.shed.push({ car: c, end: 1 }); } this.shape(c); if (Math.hypot(this.at.x - c.x, this.at.z - c.z) < (c.length + this.at.length) / 2 + 2.5) c.struck = true; } }
+    for (const c of this.cars) if (c.body && c.pre && !twoWheel(c.kind)) { const v = c.body.linvel(), d = (c.dents ??= fresh()), had = [d.frontOff, d.rearOff]; if (knock(d, v.x - c.pre.x, v.z - c.pre.z, c.yaw, c.length, trafficMass(c.kind))) { if (this.bangs.length < 12) this.bangs.push({ x: c.x, y: c.y + 0.5, z: c.z, vx: v.x, vz: v.z, hard: Math.hypot(v.x - c.pre.x, v.z - c.pre.z), own: Math.hypot(this.at.x - c.x, this.at.z - c.z) < (c.length + this.at.length) / 2 + 2.5 }); if (c.model.body.type === 'car') { if (d.frontOff && !had[0]) this.shed.push({ car: c, end: -1 }); if (d.rearOff && !had[1]) this.shed.push({ car: c, end: 1 }); } this.shape(c); if (Math.hypot(this.at.x - c.x, this.at.z - c.z) < (c.length + this.at.length) / 2 + 2.5) c.struck = true; } }
     for (const c of this.cars) { const tr = c.trailer; if (tr?.body && c.from === undefined) { const v = tr.body.linvel(); knock((tr.dents ??= fresh()), v.x - tr.vx, v.z - tr.vz, tr.yaw, TRAILERS[tr.box].L, 9000); } }
     for (const c of this.cars) if (c.body && !c.loose && c.from === undefined) { const v = c.body.linvel(), w = c.body.angvel(), t = c.trailer?.body, tv = t?.linvel(), hit = !!t && !!tv && (Math.hypot(tv.x - c.trailer!.vx, tv.z - c.trailer!.vz) > 0.25 || Math.abs(t.angvel().y) > 0.15);
       if (hit || Math.hypot(v.x - c.vx, v.z - c.vz) > 0.25 || Math.abs(w.y) > 0.15) { c.loose = true; c.still = 0; c.braking = true; c.hazard = false; if (c.taxi) c.taxi.stopAt = null; } }

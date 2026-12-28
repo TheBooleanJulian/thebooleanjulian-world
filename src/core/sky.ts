@@ -5,15 +5,46 @@ import { RICH, SNOW } from './surface.ts';
 import type { Time } from './quality.ts';
 import type { Rain } from './weather.ts';
 
-interface Look { sun: [number, number, number]; sunColor: number; sunPower: number; sky: number; bounce: number; fill: number; top: number; low: number; cloud: number; cloudAmount: number; exposure: number; night: number; env: number }
+/** Sun shadow tuning for one time of day: depth bias, offset along the normal, and PCF softness in texels. */
+interface Shade { bias: number; normalBias: number; radius: number }
+interface Look {
+  sun: [number, number, number]; sunColor: number; sunPower: number; sky: number; bounce: number; fill: number;
+  top: number; low: number; fog: number; cloud: number; cloudAmount: number; exposure: number; night: number; env: number;
+  shade: Shade;
+}
+/**
+ * A filmic rolloff suits both ends of the day: it holds detail in bright daytime sky and cloud, and it eases night lamps into glow
+ * instead of clipping them to white. Shadows use a per-time bias and softness: the low morning and sunset sun skims surfaces, so
+ * they get more normal offset and a wider penumbra, while the high midday sun keeps the crispest, tightest shadows.
+ */
+const TONE_MAPPING: THREE.ToneMapping = THREE.ACESFilmicToneMapping;
 const LOOKS: Record<Time, Look> = {
-  day: { sun: [0.5, 0.72, 0.42], sunColor: 0xfff0d6, sunPower: 3.3, sky: 0xcfe2f7, bounce: 0x8a8f78, fill: 1.55, top: 0x2f73b8, low: 0xc3d9e6, cloud: 0xffffff, cloudAmount: 0.55, exposure: 0.95, night: 0, env: 0.9 },
-  morning: { sun: [0.86, 0.34, -0.2], sunColor: 0xffdca6, sunPower: 3.3, sky: 0xc6d4ea, bounce: 0x8c8672, fill: 1.4, top: 0x4c83bf, low: 0xe9dcc6, cloud: 0xfff1dd, cloudAmount: 0.45, exposure: 0.95, night: 0, env: 0.85 },
-  sunset: { sun: [-0.82, 0.24, 0.3], sunColor: 0xffa261, sunPower: 3.4, sky: 0xb9a9c9, bounce: 0x7a6455, fill: 1.25, top: 0x3b4f8a, low: 0xf2b48c, cloud: 0xffc9a3, cloudAmount: 0.62, exposure: 0.95, night: 0.45, env: 0.8 },
-  night: { sun: [0.3, 0.8, -0.4], sunColor: 0x9db4e6, sunPower: 0.28, sky: 0x5a6788, bounce: 0x5a4630, fill: 1.5, top: 0x060a18, low: 0x3a3340, cloud: 0x2c2c3c, cloudAmount: 0.5, exposure: 1.15, night: 1, env: 1.6 },
+  day: {
+    sun: [0.36, 0.86, 0.36], sunColor: 0xfff4e2, sunPower: 3.35, sky: 0xd2e4f7, bounce: 0x8f9480, fill: 1.5,
+    top: 0x2a6db5, low: 0xc3d8e4, fog: 0xc9dbe4, cloud: 0xffffff, cloudAmount: 0.5, exposure: 0.93, night: 0, env: 0.9,
+    shade: { bias: -0.00022, normalBias: 0.04, radius: 1.6 },
+  },
+  morning: {
+    sun: [0.86, 0.42, -0.16], sunColor: 0xffd29a, sunPower: 3.35, sky: 0xc9d6ea, bounce: 0x94886f, fill: 1.38,
+    top: 0x4a7fbd, low: 0xefd9bd, fog: 0xe6d4bf, cloud: 0xffeccf, cloudAmount: 0.42, exposure: 0.97, night: 0, env: 0.85,
+    shade: { bias: -0.00035, normalBias: 0.07, radius: 2.2 },
+  },
+  sunset: {
+    sun: [-0.82, 0.26, 0.3], sunColor: 0xff9a5c, sunPower: 3.45, sky: 0xb8a9cc, bounce: 0x806555, fill: 1.22,
+    top: 0x3a4c86, low: 0xf0a882, fog: 0xe3b198, cloud: 0xffbf96, cloudAmount: 0.6, exposure: 1.0, night: 0.45, env: 0.8,
+    shade: { bias: -0.0004, normalBias: 0.085, radius: 2.6 },
+  },
+  night: {
+    sun: [0.36, 0.72, -0.42], sunColor: 0xa9b9e8, sunPower: 0.36, sky: 0x5c6b90, bounce: 0x5c4a38, fill: 1.48,
+    top: 0x050916, low: 0x343246, fog: 0x262b3d, cloud: 0x262a3a, cloudAmount: 0.45, exposure: 1.22, night: 1, env: 1.6,
+    shade: { bias: -0.0003, normalBias: 0.06, radius: 2.0 },
+  },
 };
 /** What rich lighting changes: at sunset the shade is lit by the blue half of the sky, so it goes cool against the warm sun. */
-const RICHER: Partial<Record<Time, Partial<Look>>> = { day: { sunColor: 0xfff8ee }, sunset: { sunColor: 0xffb07a, sky: 0x9db2e0, bounce: 0x6e6a66, top: 0x3f5fa6, low: 0xe3b79c, cloud: 0xf6cdb4, env: 0.95 } };
+const RICHER: Partial<Record<Time, Partial<Look>>> = {
+  day: { sunColor: 0xfffaf0 },
+  sunset: { sunColor: 0xffab72, sky: 0x9fb2e0, bounce: 0x706a70, top: 0x3d5a9e, low: 0xe6b69b, fog: 0xdcb4a2, cloud: 0xf6c7ab, env: 0.95 },
+};
 /** Shared by every material that reacts to the time of day. */
 export const LIGHT = { night: { value: 0 }, horizon: { value: new THREE.Color() },
   /** How wet the road is, 0 to 1, how hard it is raining on it, and seconds for the ripples. */
@@ -55,6 +86,8 @@ void main() {
   #include <colorspace_fragment>
 }` }));
     this.dome.frustumCulled = false; this.dome.renderOrder = -10; scene.add(this.dome, this.sun, this.fill); scene.fog = this.fog; scene.background = null;
+    // Filmic tone mapping unless the game has already chosen its own, so lamps and skies grade well out of the box.
+    if (renderer.toneMapping === THREE.NoToneMapping) renderer.toneMapping = TONE_MAPPING;
   }
 
   /** How bright the last lightning still is, 0 to 1. */
@@ -63,15 +96,16 @@ void main() {
   private under(l: Look, g: number): Look {
     if (!g) return l; const hex = (a: number, b: THREE.Color, k: number) => new THREE.Color(a).lerp(b, k).getHex(), lum = (c: number) => { const q = new THREE.Color(c); return q.r * 0.3 + q.g * 0.6 + q.b * 0.1; };
     const grey = (c: number, dim: number) => new THREE.Color(0.93, 0.98, 1.03).multiplyScalar(lum(c) * dim), day = 1 - l.night;
-    return { ...l, sunPower: l.sunPower * (1 - 0.95 * g), sunColor: hex(l.sunColor, grey(l.sunColor, 1), g), top: hex(l.top, grey(l.low, 0.5), g), low: hex(l.low, grey(l.low, 0.72 - 0.12 * g), g), cloud: hex(l.cloud, grey(l.low, 0.5), g), cloudAmount: l.cloudAmount + (1.35 - l.cloudAmount) * g, sky: hex(l.sky, grey(l.sky, 1), g), bounce: hex(l.bounce, grey(l.bounce, 0.8), g), fill: l.fill * (1 + 0.35 * g * day), env: l.env * (1 + 0.5 * g * day) };
+    return { ...l, sunPower: l.sunPower * (1 - 0.95 * g), sunColor: hex(l.sunColor, grey(l.sunColor, 1), g), top: hex(l.top, grey(l.low, 0.5), g), low: hex(l.low, grey(l.low, 0.72 - 0.12 * g), g), fog: hex(l.fog, grey(l.low, 0.72 - 0.12 * g), g), cloud: hex(l.cloud, grey(l.low, 0.5), g), cloudAmount: l.cloudAmount + (1.35 - l.cloudAmount) * g, sky: hex(l.sky, grey(l.sky, 1), g), bounce: hex(l.bounce, grey(l.bounce, 0.8), g), fill: l.fill * (1 + 0.35 * g * day), env: l.env * (1 + 0.5 * g * day) };
   }
   private gloom = 0;
   set(time: Time, weather?: Rain) {
     this.gloom = weather?.gloom ?? 0;
     const l = (this.look = this.under(RICH.on ? { ...LOOKS[time], ...RICHER[time] } : LOOKS[time], this.gloom)), u = this.dome.material.uniforms;
     u.top.value.set(l.top); LIGHT.horizon.value.set(l.low); u.cloud.value.set(l.cloud); u.sunColor.value.set(l.sunColor); u.amount.value = l.cloudAmount; u.bright.value = 1 - this.gloom;
-    u.sunDir.value.set(...l.sun).normalize(); LIGHT.night.value = l.night; this.fog.color.set(l.low);
+    u.sunDir.value.set(...l.sun).normalize(); LIGHT.night.value = l.night; this.fog.color.set(l.fog);
     this.sun.color.set(l.sunColor); this.fill.color.set(l.sky); this.fill.groundColor.set(l.bounce); this.from.set(...l.sun).normalize(); this.renderer.toneMappingExposure = l.exposure * (RICH.on ? 0.92 + 0.08 * l.night : 1);
+    this.sun.shadow.bias = l.shade.bias; this.sun.shadow.normalBias = l.shade.normalBias; this.sun.shadow.radius = l.shade.radius;
     // Reflections come from the same sky, so the car matches its surroundings.
     const room = new THREE.Scene(), copy = this.dome.clone(); copy.scale.setScalar(50); room.add(copy);
     const floor = new THREE.Mesh(new THREE.CircleGeometry(48, 24).rotateX(-Math.PI / 2), new THREE.MeshBasicMaterial({ color: new THREE.Color(l.bounce).multiplyScalar(0.35 * (1 - l.night * 0.8)) })); floor.position.y = -2; room.add(floor);
