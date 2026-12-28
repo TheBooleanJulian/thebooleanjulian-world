@@ -1,6 +1,7 @@
 import type { Power } from '../traffic/designs.ts';
 import { hornVoice, type HornVoice } from './horns.ts';
-import { crash, echo, engineLoop, ENGINES, mix, noiseLoop, squealLoop, whineLoop, type Drive, type Engine } from './synth.ts';
+import { voiceFor, type Motor, type Voice } from './engines.ts';
+import { COLD, crash, echo, engineLoop, ENGINES, hybridStep, mix, motorLoop, motorMix, noiseLoop, squealLoop, whineLoop, type Drive, type Engine } from './synth.ts';
 
 interface Loop { src: AudioBufferSourceNode; gain: GainNode }
 const LOW = 1800, HIGH = 4800;
@@ -44,8 +45,9 @@ export class CarSound {
     const buffer = (d: Float32Array<ArrayBuffer>) => { const b = c.createBuffer(1, d.length, c.sampleRate); b.copyToChannel(d, 0); return b; };
     const loop = (b: AudioBuffer, to: AudioNode): Loop => { const src = c.createBufferSource(), g = gain(to); src.buffer = b; src.loop = true; src.connect(g); src.start(0, Math.random() * b.duration); return { src, gain: g }; };
     this.engineGain = gain(this.bus); this.tone = c.createBiquadFilter(); this.tone.type = 'lowpass'; this.tone.Q.value = 0.5; this.tone.connect(this.engineGain);
-    this.fitEngine = (e: Engine | null, electric: boolean) => { for (const o of this.engine.splice(0)) { o.loop.src.stop(); o.loop.gain.disconnect(); } this.quiet = electric ? 0.35 : e ? 1 : 0; if (!e && !electric) return; for (const ref of [LOW, HIGH]) for (const load of [0, 1]) this.engine.push({ ref, load, loop: loop(buffer(electric ? whineLoop(c.sampleRate) : engineLoop(c.sampleRate, ref, load, e!)), this.tone) }); if (e) this.engineType = e; }; this.fitEngine(engine, false);
+    this.fitEngine = (e: Engine | null, electric: boolean) => { for (const o of this.engine.splice(0)) { o.loop.src.stop(); o.loop.gain.disconnect(); } this.quiet = electric ? 0.35 : e ? 1 : 0; if (!e) this.engineType = { ...this.engineType, turbo: false }; if (!e && !electric) return; for (const ref of [LOW, HIGH]) for (const load of [0, 1]) this.engine.push({ ref, load, loop: loop(buffer(electric ? whineLoop(c.sampleRate) : engineLoop(c.sampleRate, ref, load, e!)), this.tone) }); if (e) this.engineType = e; }; this.fitEngine(engine, false);
     this.hums = [buffer(engineLoop(c.sampleRate, 2400, 0.4, ENGINES.i4)), buffer(engineLoop(c.sampleRate, 1300, 0.6, ENGINES.diesel6)), buffer(whineLoop(c.sampleRate))]; // passing petrol cars, diesels and electric cars
+    this.fitMotor = m => { if (this.spin) { this.spin.loop.src.stop(); this.spin.loop.gain.disconnect(); this.spin = null; } if (m) this.spin = { motor: m, loop: loop(buffer(motorLoop(c.sampleRate, m.parts)), this.bus) }; };
     this.crashes = [0.05, 0.4, 1].map((h, i) => [1, 2, 3].map(s => buffer(crash(c.sampleRate, h, s + i * 10))));
     this.hiss = buffer(noiseLoop(c.sampleRate, 2.5, 0, 4)); this.rumble = buffer(noiseLoop(c.sampleRate, 3.1, 1, 9));
     const shaped = (b: AudioBuffer, type: BiquadFilterType, f: number, q: number) => { const filter = c.createBiquadFilter(); filter.type = type; filter.frequency.value = f; filter.Q.value = q; filter.connect(this.bus); return { ...loop(b, filter), filter }; };
@@ -55,7 +57,16 @@ export class CarSound {
 
   private fitEngine: (e: Engine | null, electric: boolean) => void; private quiet = 1;
   /** Fits the engine of another vehicle: one of ENGINES, or 'ev' for a motor's whine, or anything else for silence. */
-  setEngine(id: string) { if (id === this.fitted) return; this.fitted = id; this.fitEngine(ENGINES[id] ?? null, id === 'ev'); }
+  setEngine(id: string) { if (id === this.fitted) return; this.fitted = id; this.fitMotor(null); this.fitEngine(ENGINES[id] ?? null, id === 'ev'); }
+  /** Fits a vehicle's own voice: an engine, a motor or both, from VOICES in engines.ts. vehicle: its id, which gives it a note of its own. */
+  setVoice(id: string, vehicle = '') { const v: Voice = voiceFor(id, vehicle); if (v.id === this.fitted) return; this.fitted = v.id; this.burn = COLD; this.bench = 0; this.fitMotor(v.motor); this.fitEngine(v.engine, false); }
+  private fitMotor: (m: Motor | null) => void; private spin: { motor: Motor; loop: Loop } | null = null; private burn = COLD;
+  private bench = 0;
+  /** Revs the vehicle where it stands, in the garage: on while the button is held. An electric one spins its motor instead. */
+  rev(dt: number, on: boolean, idle: number, redline: number) {
+    this.bench += ((on ? 1 : 0) - this.bench) * (1 - Math.exp(-dt * (on ? 3.2 : 2.4))); const running = this.quiet > 0 && this.bench > 0.02, rpm = idle + (redline * 0.86 - idle) * this.bench;
+    if (!running && !this.spin) return this.hush(); this.sing(dt, { rpm: running ? rpm : 0, idle, redline, throttle: on ? 0.75 : 0, gear: 1, speed: 0, skid: 0, grounded: 0, scrape: false, covered: false }, 0, this.bench * 16, false);
+  }
   private fitted = '';
   setVolume(v: number) { this.volume = v; this.apply(); }
   /** Fades out when the game is paused or hidden. */
@@ -64,6 +75,12 @@ export class CarSound {
 
   /** hit: sudden change of speed this frame, in m/s. */
   update(dt: number, d: Drive, hit: number) {
+    if (this.spin && this.quiet) { const was = this.burn.on; this.burn = hybridStep(this.burn, dt, d); if (this.burn.on !== was) this.puff(this.rumble, 'lowpass', was ? 130 : 210, 1, 0.35, 0.02, 0.07); d = { ...d, rpm: this.burn.rpm, gear: 1 }; }
+    this.sing(dt, d, hit, d.speed, true);
+  }
+  /** turning: how fast the motor turns, as a road speed in m/s. moving: false on the garage's turntable. */
+  private sing(dt: number, d: Drive, hit: number, turning: number, moving: boolean) {
+    if (this.spin) { const pull = moving ? Math.max(d.throttle, turning > 2 ? 0.35 : 0) : 0.7 * this.bench, k = motorMix(this.spin.motor.hz, turning, pull), t = this.ctx.currentTime; this.spin.loop.src.playbackRate.setTargetAtTime(k.rate, t, 0.03); this.spin.loop.gain.gain.setTargetAtTime(k.gain * this.spin.motor.level, t, 0.05); }
     const m = mix(d), t = this.ctx.currentTime; m.engine *= this.quiet * Math.min(1, d.rpm / 220); const set = (p: AudioParam, v: number, k = 0.04) => p.setTargetAtTime(v, t, k);
     for (const e of this.engine) {
       set(e.loop.src.playbackRate, d.rpm / e.ref, 0.02);
@@ -81,7 +98,7 @@ export class CarSound {
     if (hit > 0.9 && t - this.lastHit > 0.14) { this.lastHit = t; const k = Math.min(1, (hit - 0.9) / 13); this.bang(k); }
   }
   /** Only the horn and the relay are heard, in the garage. */
-  hush() { const t = this.ctx.currentTime; for (const g of [this.engineGain.gain, this.road.gain.gain, this.wind.gain.gain, this.squeal.gain.gain, this.scrape.gain.gain]) g.setTargetAtTime(0, t, 0.05); }
+  hush() { const t = this.ctx.currentTime; for (const g of [this.engineGain.gain, this.road.gain.gain, this.wind.gain.gain, this.squeal.gain.gain, this.scrape.gain.gain, ...(this.spin ? [this.spin.loop.gain.gain] : [])]) g.setTargetAtTime(0, t, 0.05); }
   private knockIn = 0; private grindIn = 0; private crackleIn = 0;
   /** A hurt engine's knock (0 to 1), in time with its speed but never quite even; the starter while it cranks; and the crackle of sparks while metal scrapes (0 to 1). */
   trouble(dt: number, knock: number, rpm: number, cranking: boolean, sparks: number) {
