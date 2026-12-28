@@ -6,6 +6,7 @@ import { indoors as matt } from '../core/surface.ts';
 import { Interior } from './interior.ts';
 import { pool } from '../core/glow.ts';
 import { cutBumper } from './cut.ts';
+import { SHELLS } from './shell.ts';
 import { PANEL_OFF, PANEL_TEAR, tearsAt, WHEEL_OFF } from './damage.ts';
 import { spline } from '../traffic/bodies.ts';
 import { tube, tyre as roundTyre, turned, at as station } from '../traffic/round.ts';
@@ -230,15 +231,16 @@ this.sideMirror(x, base, W, body, trim, dark, amber);
   }
 
   /**
-   * Puts on a body made in Blender in place of the one built in code: models/aldis in Straits Run, whose README names the parts. Lamps, paint,
+   * Puts on a body made in Blender in place of the one built in code: models/ in Straits Run, whose READMEs name the parts. fit: that body's line in SHELLS. Lamps, paint,
    * dents, bumpers, mirrors, wipers and the driver's seat carry on as they were; the bonnet and the boot lid can now spring open and come off.
    */
-  wear(shell: THREE.Object3D) {
-    if (this.lids.length) return; const root = shell.getObjectByName('Aldis') ?? shell, base = -this.spec.cgHeight, stays = new Set<THREE.Object3D>([this.blob, ...this.mirrors.flatMap(m => m.parts)]);
+  wear(shell: THREE.Object3D, fit = SHELLS.aldis) {
+    if (this.lids.length) return; const root = shell.getObjectByName('Body')?.parent ?? shell, base = -this.spec.cgHeight, stays = new Set<THREE.Object3D>([this.blob, ...this.mirrors.flatMap(m => m.parts)]);
     const plain = this.group.children.filter((o): o is THREE.Mesh => o instanceof THREE.Mesh && !stays.has(o)); this.group.updateMatrixWorld(true);
     /** How high the windscreen is at a few places, to move the wipers onto the new one. */
     const screen = (on: THREE.Object3D[]) => [-0.85, -0.7, -0.55, -0.4].flatMap(z => [-0.4, 0, 0.4].map(x => this.touch(on, new THREE.Vector3(x, 3, z), new THREE.Vector3(0, -1, 0))?.at.y ?? NaN)), before = screen(plain);
     for (const o of plain) { this.group.remove(o); o.geometry.dispose(); }
+    this.high.position.y = fit.lamps; this.beam.position.y += fit.lamps; this.size.top = base + fit.fold;
     this.panels = []; this.bits = this.bits.filter(b => stays.has(b.m)); root.updateWorldMatrix(true, true); const home = root.matrixWorld.clone().invert(), lined = this.lined = this.coat.clone(), known: Record<string, THREE.Material> = { Body: lined, Glass: this.glass, Headlights: this.head, Taillights: this.tail };
     /** The meshes of one part, moved into this car's axes, or into those of the hinge at `from`. */
     const take = (name: string, into: THREE.Object3D = this.group, from?: THREE.Vector3): THREE.Mesh[] => { const part = root.getObjectByName(name), out: THREE.Mesh[] = []; part?.traverse(o => { if (!(o instanceof THREE.Mesh)) return; const own = o.material as THREE.MeshStandardMaterial; if (own.name === 'Body' && !lined.map) { lined.map = own.map; lined.needsUpdate = true; }
@@ -248,11 +250,14 @@ this.sideMirror(x, base, W, body, trim, dark, amber);
     this.bumpers = ['Front', 'Rear'].map(n => ({ parts: take(`Bumper_${n}`), behind: take(`Behind_${n}`), off: false }));
     for (const [name, bays, most] of [['Bonnet', ['Engine_Bay', 'Engine'], 0.34], ['Boot_Lid', ['Boot_Bay'], -0.6]] as const) { const at = new THREE.Vector3().setFromMatrixPosition(home.clone().multiply(root.getObjectByName(name)!.matrixWorld)); at.y += base; const hinge = new THREE.Group(); hinge.position.copy(at); this.group.add(hinge); take(name, hinge, at); this.lids.push({ hinge, under: bays.flatMap(b => take(b)), most, open: 0, off: false }); }
     this.motor = take('Engine_Hybrid');
+    // The mirrors with a picture in them stay the ones built in code, moved to where this body has its own: the Aldis's are where they already were.
+    (['L', 'R'] as const).forEach((n, k) => { const mark = root.getObjectByName(`Mirror_${n}`), m = this.mirrors[k]; if (!mark) return; const by = new THREE.Vector3().setFromMatrixPosition(home.clone().multiply(mark.matrixWorld)).sub(new THREE.Vector3(k ? 0.8 : -0.8, 0.93, -0.74)); if (by.lengthSq() < 1e-6) return;
+      m.at.add(by); for (const o of m.parts) { o.position.add(by); this.bits.find(b => b.m === o)?.first.add(by); } });
     ['FL', 'FR', 'RL', 'RR'].forEach((n, i) => { const part = root.getObjectByName(`Wheel_${n}`)!, roll = this.wheels[i].children[0], back = part.matrixWorld.clone().invert(); roll.clear(); part.traverse(o => { if (o instanceof THREE.Mesh) { const m = new THREE.Mesh((o.geometry as THREE.BufferGeometry).clone().applyMatrix4(back.clone().multiply(o.matrixWorld)), o.material); m.castShadow = true; roll.add(m); } }); });
     // Indicators and reversing lamps, which the Blender body leaves out: small lamps laid on whatever skin is there.
     this.group.updateMatrixWorld(true); const skins = this.skins(), up = new THREE.Vector3(0, 1, 0); { const now = screen(skins), rise = Math.max(...now.map((y, i) => y - before[i]).filter(Number.isFinite)); if (Number.isFinite(rise)) this.wipers.group.position.y += rise + 0.004; }
     const lamp = (x: number, y: number, end: -1 | 1, wide: number, mat: THREE.Material) => { const hit = this.touch(skins, new THREE.Vector3(x, base + y, end * 4), new THREE.Vector3(0, 0, -end)); if (!hit) return; const m = new THREE.Mesh(new THREE.BoxGeometry(wide, 0.026, 0.012), mat); m.position.copy(hit.at); const side = up.clone().cross(hit.normal).normalize(); m.quaternion.setFromRotationMatrix(new THREE.Matrix4().makeBasis(side, hit.normal.clone().cross(side), hit.normal)); this.group.add(m); this.riders.push({ m, at: m.position.clone(), end, lie: 0 }); };
-    for (const s of [-1, 1] as const) { const amber = this.amber[s < 0 ? 0 : 1]; lamp(s * 0.7, 0.665, -1, 0.12, amber); lamp(s * 0.7, 0.83, 1, 0.13, amber); lamp(s * 0.52, 0.83, 1, 0.09, this.white); }
+    for (const s of [-1, 1] as const) { const amber = this.amber[s < 0 ? 0 : 1]; lamp(s * fit.front[0], fit.front[1], -1, 0.12, amber); lamp(s * fit.rear[0], fit.rear[1], 1, 0.13, amber); lamp(s * fit.white[0], fit.white[1], 1, 0.09, this.white); }
     this.group.updateMatrixWorld(true); for (const r of this.riders) if (Number.isNaN(r.lie)) r.lie = r.at.z - (this.touch(skins, new THREE.Vector3(r.at.x, r.at.y, r.end * 4), new THREE.Vector3(0, 0, -r.end))?.at.z ?? r.at.z);
     this.paint(...this.worn); this.repair(); this.bare(this.bared);
   }
