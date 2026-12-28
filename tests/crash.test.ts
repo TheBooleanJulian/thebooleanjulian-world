@@ -1,8 +1,12 @@
 import assert from 'node:assert/strict';
 import RAPIER from '@dimforge/rapier3d-compat';
 import { test } from 'node:test';
-import { DT, place, setup, start } from './helpers.ts';
+import { DT, net, place, setup, start } from './helpers.ts';
+import { frameAt } from '../src/roads/strip.ts';
+import { laneAt, Traffic, type Vehicle } from '../src/traffic/traffic.ts';
+import { bangOf } from '../src/audio/carsound.ts';
 import { rotate } from '../src/vehicle/car.ts';
+import { TUNER } from '../src/vehicle/spec.ts';
 
 const kmh = (speed: number) => speed * 3.6;
 
@@ -35,8 +39,9 @@ test('a car that hit a wall at 40 km/h can still reverse away and drive forward'
   for (let i = 0; i < 1.5 / DT; i++) drive(0.5, 0);
   const before = car.body.translation();
   for (let i = 0; i < 3 / DT; i++) drive(0, 0, 1);
-  for (let i = 0; i < 4 / DT; i++) drive(1, 0);
   const backed = Math.hypot(car.body.translation().x - before.x, car.body.translation().z - before.z);
+  world.removeRigidBody(wall); // or a car that steers well again just drives back into it
+  for (let i = 0; i < 4 / DT; i++) drive(1, 0);
   assert.ok(backed > 8, `reversed away from the wall (moved ${backed.toFixed(1)} m)`);
 
   let top = 0;
@@ -50,3 +55,25 @@ test('a car that hit a wall at 40 km/h can still reverse away and drive forward'
   const turned = Math.acos(Math.max(-1, Math.min(1, yaw0.x * yaw1.x + yaw0.z * yaw1.z))) * 180 / Math.PI;
   assert.ok(turned > 15, `still steers (turned ${turned.toFixed(0)} deg in 4 s)`);
 });
+
+test('with both front wheels torn loose, a front-wheel-drive car still pulls away and steers', () => {
+  const at = setup(), { world, car } = at; car.swap({ ...TUNER, driveRear: 0 }); start(at, place('TPE-E', 0).strip, 3000);
+  car.damage.zones.splice(0, 2, 0.8, 0.8); car.damage.parts.wheels[0] = car.damage.parts.wheels[1] = true;
+  const drive = (s: number, steer: number) => { for (let i = 0; i < s / DT; i++) { car.update(DT, { steer, throttle: 0.7, brake: 0, handbrake: false }); world.step(); } }, nose = () => rotate(car.body.rotation(), { x: 0, y: 0, z: -1 });
+  drive(4, 0); assert.ok(kmh(car.telemetry.speed) > 20, `${kmh(car.telemetry.speed).toFixed(0)} km/h after 4 s`);
+  const a = nose(); drive(2, 0.6); const b = nose(); assert.ok(a.x * b.x + a.z * b.z < 0.95, 'and it turns');
+});
+
+test('a vehicle that was hit does not straighten up through the car it rests against, and drives on once there is room', () => {
+  const at = setup(), { world, car } = at, st = place('TPE-E', 3000).strip, f = frameAt(st, 3000), t = new Traffic(net.index, world, () => 0.5), lat = laneAt(st, 3000, 1); start(at, st, 3000, 0, lat);
+  const me = () => { const p = car.body.translation(), v = car.body.linvel(); return { x: p.x, y: p.y - TUNER.cgHeight, z: p.z, vx: v.x, vz: v.z, length: 4.6, width: 1.8 }; }, p = me();
+  t.target = 1; for (let k = 0; k < 50 && !t.cars.length; k++) t.populate(p, true); const c = t.cars[0] as Vehicle; t.cars.length = 1; t.target = 0; (t as any).think = (v: Vehicle) => { v.accel = 0; };
+  // It stands beside the player's car, turned about 20 degrees away from it; straight in its lane, it would be inside the car.
+  const yaw = Math.atan2(-f.tx, -f.tz), out = (c.width + 1.8) / 2 - 0.35, x = f.x - f.tz * (lat + out), z = f.z + f.tx * (lat + out);
+  Object.assign(c, { strip: st, s: 3000, lat: lat + out, x, y: f.y, z, yaw, speed: 0, spots: [{ strip: st, s: 3000, lat: lat + out }] }); (t as any).steer(c, x, z, p); Object.assign(c, { loose: true, still: 0 });
+  const room = (t as any).room.bind(t), to = { strip: st, s: 3000, lat: lat + out }; world.step();
+  c.still = 60; assert.equal(room(c, to), false, 'however long it has waited, not into the player');
+  car.place(f.x + f.tx * 40, f.y, f.z + f.tz * 40, f.tx, f.tz); world.step(); assert.equal(room(c, to), true, 'free once the car has gone');
+});
+
+test('a crash at town speed already sounds like a crash and not a knock', () => { assert.ok(bangOf(1.2) < 0.1); assert.ok(bangOf(6) > 0.42, 'about 50 km/h into the back of a car'); assert.equal(bangOf(14), 1); });

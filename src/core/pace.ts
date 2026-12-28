@@ -3,7 +3,7 @@ export const STEPS = [
   { scale: 1, finish: true, mirrors: true, plants: 1 }, { scale: 0.85, finish: true, mirrors: true, plants: 1 }, { scale: 0.72, finish: true, mirrors: false, plants: 0.8 },
   { scale: 0.72, finish: false, mirrors: false, plants: 0.7 }, { scale: 0.58, finish: false, mirrors: false, plants: 0.5 }, { scale: 0.45, finish: false, mirrors: false, plants: 0.35 },
 ] as const;
-/** What it gives up after that, for a processor that can't keep up: how far it draws, how many vehicles it runs, and the rear-view mirror, which draws the road a second time. */
+/** What it gives up after that, for a processor that can't keep up: how far it draws, how many vehicles it runs, and how often the mirrors draw (mirror: false is seldom), because each draws the road once more. */
 export const LOADS = [{ draw: 1, busy: 1, mirror: true }, { draw: 0.75, busy: 0.65, mirror: false }, { draw: 0.55, busy: 0.4, mirror: false }] as const;
 const SLOW = 25, LOOK = 90, /** A device at a few frames a second would take a minute to fill LOOK, so this long is enough too (ms), with this many frames. */ WHILE = 2500, FEW = 5, /** Very slow: go down two steps at a time. */ CRAWL = 60, /** Longer than this was a pause, not a frame. */ PAUSE = 1500;
 /** The most pixels to draw for each picture quality: a big or very sharp screen is not a faster one. */
