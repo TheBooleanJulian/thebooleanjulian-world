@@ -1,0 +1,39 @@
+import { test } from 'node:test';
+import assert from 'node:assert/strict';
+import { readFileSync } from 'node:fs';
+(globalThis as any).document ??= { createElement: () => ({ width: 0, height: 0, getContext: () => new Proxy({}, { get: () => () => {}, set: () => true }) }) };
+const THREE = await import('three'); const { CarModel } = await import('../src/vehicle/model.ts');
+import { PANEL_OFF, WHEEL_OFF } from '../src/vehicle/damage.ts';
+import { TUNER } from '../src/vehicle/spec.ts';
+
+/** The shapes and names in the .glb, without its pictures, which Node can't open. */
+function shell() {
+  const f = readFileSync(new URL('../public/models/aldis.glb', import.meta.url)), n = f.readUInt32LE(12), j = JSON.parse(f.toString('utf8', 20, 20 + n)), bin = f.subarray(28 + n);
+  const read = (k: number) => { const a = j.accessors[k], v = j.bufferViews[a.bufferView], at = (v.byteOffset ?? 0) + (a.byteOffset ?? 0), size = a.type === 'VEC3' ? 3 : 1, out: number[] = []; assert.ok(!v.byteStride || v.byteStride === size * 4); for (let i = 0; i < a.count * size; i++) out.push(a.componentType === 5126 ? bin.readFloatLE(at + i * 4) : a.componentType === 5123 ? bin.readUInt16LE(at + i * 2) : bin.readUInt32LE(at + i * 4)); return out; };
+  const mats = j.materials.map((m: { name: string }) => new THREE.MeshStandardMaterial({ name: m.name })), build = (k: number): InstanceType<typeof THREE.Object3D> => { const d = j.nodes[k], o = new THREE.Group(); o.name = d.name; if (d.translation) o.position.fromArray(d.translation);
+    if (d.mesh !== undefined) for (const p of j.meshes[d.mesh].primitives) { const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(read(p.attributes.POSITION), 3)); g.setAttribute('normal', new THREE.Float32BufferAttribute(read(p.attributes.NORMAL), 3)); g.setIndex(read(p.indices)); o.add(new THREE.Mesh(g, mats[p.material])); } for (const c of d.children ?? []) o.add(build(c)); return o; };
+  const s = new THREE.Group(); for (const k of j.scenes[0].nodes) s.add(build(k)); return s;
+}
+const worn = () => { const car = new CarModel(TUNER); car.wear(shell()); return car; };
+const seen = (car: InstanceType<typeof CarModel>) => { let n = 0; car.group.traverseVisible(o => { if ((o as InstanceType<typeof THREE.Mesh>).isMesh) n++; }); return n; };
+const span = (car: InstanceType<typeof CarModel>) => { const b = new THREE.Box3(); for (const o of car.group.children) if (o.visible && o.name === '' && (o as InstanceType<typeof THREE.Mesh>).isMesh && !(o as any).material.transparent) b.expandByObject(o, true); return b; };
+
+test('the Blender body takes the place of the old one, the same size and in the same place', () => {
+  const car = worn(), b = span(car); assert.ok(b.max.z - b.min.z > 4.5 && b.max.z - b.min.z < 4.8, `${b.max.z - b.min.z} m long`); assert.ok(b.max.y + TUNER.cgHeight > 1.35 && b.max.y + TUNER.cgHeight < 1.5, `roof at ${b.max.y + TUNER.cgHeight}`); assert.ok(b.min.y + TUNER.cgHeight > 0.02);
+  for (const w of car.wheels) { let n = 0; w.traverse(o => { if ((o as InstanceType<typeof THREE.Mesh>).isMesh) n++; }); assert.equal(n, 2, 'a tyre and a rim'); } const before = seen(car); car.wear(shell()); assert.equal(seen(car), before, 'once is enough');
+});
+
+test('a hard knock springs the bonnet, the next tears it off, and a very hard one does both at once', () => {
+  const car = worn(), shut = seen(car); assert.equal(car.knockLid(0, PANEL_OFF - 1), null); assert.equal(seen(car), shut, 'a light knock does nothing'); assert.equal(car.knockLid(0, PANEL_OFF), null); assert.ok(seen(car) > shut, 'the engine shows under a sprung bonnet');
+  const b = car.knockLid(0, PANEL_OFF)!; assert.ok(b && b.middle.z < -1 && b.size.x > 1.2 && b.size.x < 1.7 && b.size.z > 0.8, `${b?.size.toArray()}`); assert.equal(car.knockLid(0, 20), null, 'only once');
+  const boot = car.knockLid(1, WHEEL_OFF)!; assert.ok(boot && boot.middle.z > 1.7 && boot.look.children.length >= 3, 'the plate goes with the boot lid'); car.repair(); assert.equal(seen(car), shut); assert.ok(car.knockLid(1, WHEEL_OFF));
+});
+
+test('the bumpers still come off, a crash still crushes the nose, and repair undoes it', () => {
+  const car = worn(), was = span(car); for (const k of [0, 1] as const) { const b = car.shed(k)!; assert.ok(b.size.x > 1.5 && b.size.z < 0.8 && Math.sign(b.middle.z) === (k ? 1 : -1)); assert.equal(car.shed(k), null); } car.repair();
+  for (let k = 0; k < 4; k++) car.dent({ x: 0, y: 0.1, z: -2.3 }, { x: 0, y: 0, z: 1 }, 0.1); assert.ok(span(car).min.z > was.min.z + 0.2, 'shorter'); assert.ok(Math.abs(span(car).max.z - was.max.z) < 0.01, 'tail untouched'); car.repair(); assert.ok(Math.abs(span(car).min.z - was.min.z) < 1e-4);
+});
+
+test('only a hybrid shows an inverter under the bonnet, and a car without the Blender body has no lids to lose', () => {
+  const car = worn(); car.lift(0, 1); const petrol = seen(car); car.hybrid = true; assert.equal(seen(car), petrol + 1); car.lift(0, 0); assert.ok(seen(car) < petrol); assert.equal(new CarModel(TUNER).knockLid(0, 20), null);
+});
