@@ -175,7 +175,7 @@ export class Fleet {
     void sign().then(s => this.wearSign(s)).catch(e => console.warn('Taxis keep their plain sign', e));
     for (const d of [...this.sets.keys()].filter(d => SHELLS[d.id]).sort((a, b) => b.weight - a.weight)) try { this.wear(d, await load(d.id)); } catch (e) { console.warn(`${d.name} keeps its drawn body`, e); }
   }
-  /** Puts the sign made in Blender on every taxi: lit at the front and the back. */
+  /** Puts the sign made in Blender on every taxi: lit at the front only. */
   private seated = false;
   wearSign(s: SignShape) {
     const tone = (g: THREE.BufferGeometry, v: number) => { const o = g.clone(); o.setAttribute('color', new THREE.BufferAttribute(new Float32Array(o.attributes.position.count * 3).fill(v), 3)); return o; }, m = this.signBox.material as THREE.MeshStandardMaterial;
