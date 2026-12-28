@@ -8,6 +8,8 @@ import { streetStrip } from '../src/game/streets.ts';
 import { StripIndex } from '../src/roads/strip.ts';
 import { buildStreets } from '../src/roads/street-chunk.ts';
 import { ParkedCars } from '../src/traffic/parked.ts';
+import { boxFor } from '../src/traffic/dents.ts';
+import type { Vehicle } from '../src/traffic/traffic.ts';
 import { asTagged, lotOf } from '../tools/parking.ts';
 import { DT, island, land } from './helpers.ts';
 const file = JSON.parse(readFileSync(new URL('../public/map/parking.json', import.meta.url), 'utf8')) as ParkingFile, isl = island(), streets = [...isl.tiles].flatMap(([key, tile]) => tile.streets.filter(s => file[s.id]).map(s => ({ key, tile, s, st: streetStrip(s, land, bays(file, s.id)) })));
@@ -34,4 +36,23 @@ test('reads both styles of parking tag, and leaves out lots for lorries', () => 
 test("reads a lot's outline from URA's file, and only car lots", () => {
   const ring = [[0, 0], [5.4, 0], [5.4, 2.4], [0, 2.4], [0, 0]], plan = (lat: number, lon: number): [number, number] => [lon, lat], f = (TYPE: string) => ({ type: 'Feature', properties: { TYPE, LOT_NO: '12' }, geometry: { type: 'Polygon', coordinates: [ring] } }), l = lotOf(f('Car Lots'), plan)!;
   assert.ok(Math.abs(l.x - 2.7) < 1e-9 && Math.abs(l.z - 1.2) < 1e-9 && Math.abs(l.tx) > 0.99); assert.equal(lotOf(f('Motorcycle Lots'), plan), null); assert.equal(lotOf({ ...f('Car Lots'), properties: { TYPE: 'Car Lots', PARKING_PL: 'East Coast Park E1 Off Street' } }, plan), null, 'not a roadside lot'); assert.ok(lotOf({ properties: { Description: '<table><tr><th>TYPE</th> <td>Car Lots</td></tr></table>' }, geometry: { type: 'MultiPolygon', coordinates: [[ring]] } }, plan)); assert.equal(lotOf({ properties: {} }, plan), null);
+});
+/** How deep two vehicles are in each other, in metres, seen from above; 0 or less when they are apart. */
+const into = (a: Vehicle, b: Vehicle) => { const axes = (c: Vehicle) => { const f = [-Math.sin(c.yaw), -Math.cos(c.yaw)]; return [f, [-f[1], f[0]]]; }, A = axes(a), B = axes(b), reach = (c: Vehicle, [f, r]: number[][], n: number[]) => (Math.abs(f[0] * n[0] + f[1] * n[1]) * c.length + Math.abs(r[0] * n[0] + r[1] * n[1]) * c.width) / 2; return Math.min(...[...A, ...B].map(n => reach(a, A, n) + reach(b, B, n) - Math.abs((a.x - b.x) * n[0] + (a.z - b.z) * n[1]))); };
+const square = (o: (typeof streets)[number]) => ({ key: o.key, x: 0, z: 0, tile: { ...o.tile, streets: [o.s] }, strips: [o.st] }) as never;
+
+test('along the kerb, cars face the way their side of the road goes, or the one way there is', () => {
+  let n = 0; for (const { s, st } of streets) { const all = lots(st, s.id, spotAt); let k = 0; for (const b of st.street!.park!) for (let i = 0; i < b.many; i++, k++) { if (b.kind) continue; const l = all[k], p = spotAt(st, b.from + (i + 0.5) * LOT[0].along), ahead = -Math.sin(l.yaw) * p.tx - Math.cos(l.yaw) * p.tz, right = (l.x - p.x) * -p.tz + (l.z - p.z) * p.tx > 0; n++; assert.ok(s.one || !right ? ahead > 0.99 : ahead < -0.99, `${s.name}: against the traffic`); } } assert.ok(n > 8000);
+});
+test('no parked car stands in another, on bends too', () => {
+  const p = new ParkedCars(isl.all, land, null); p.most = 1e6; p.reach = 1e6; for (const o of streets) p.add(square(o)); const park = (p as unknown as { park(l: unknown): void; cells: Map<string, unknown[]> }); for (const c of park.cells.values()) for (const l of c) park.park(l);
+  const near = new Map<string, Vehicle[]>(), key = (x: number, z: number) => `${x},${z}`; for (const c of p.cars) { const x = Math.floor(c.x / 10), z = Math.floor(c.z / 10); for (let a = -1; a <= 1; a++) for (let b = -1; b <= 1; b++) for (const o of near.get(key(x + a, z + b)) ?? []) if (Math.abs(o.y - c.y) < 2) assert.ok(into(c, o) < 0.02, `${into(c, o).toFixed(2)} m into each other at ${c.x.toFixed(0)}, ${c.z.toFixed(0)}`); const k = key(x, z), l = near.get(k); if (l) l.push(c); else near.set(k, [c]); } assert.ok(p.cars.length > 9000);
+});
+/** A car as it is after its crumpling: shorter, with its middle moved. */
+const crumpled = (c: Vehicle): Vehicle => { if (!c.dents) return c; const b = boxFor(c.dents, c.length); return { ...c, length: b.length, x: c.x + Math.sin(c.yaw) * b.shift, z: c.z + Math.cos(c.yaw) * b.shift }; };
+test('a parked car that is shoved into the next one pushes it along, and never goes through it', () => {
+  const o = streets.find(q => q.s.name === 'Jalan Lembah Thomson')!, world = new RAPIER.World({ x: 0, y: -9.81, z: 0 }); world.timestep = DT; const p = new ParkedCars(isl.all, land, world); p.add(square(o)); const l = lots(o.st, o.s.id, spotAt).find(q => q.taken)!, me = player(l.x + 8, l.z + 8); p.populate(me);
+  const ahead = (c: Vehicle, q: Vehicle) => (q.x - c.x) * -Math.sin(c.yaw) + (q.z - c.z) * -Math.cos(c.yaw), pair = p.cars.flatMap(c => p.cars.filter(q => q !== c && ahead(c, q) > 0 && Math.hypot(q.x - c.x, q.z - c.z) < 5.8).map(q => [c, q] as const)).find(([c]) => Math.hypot(c.x - me.x, c.z - me.z) < 25)!, [a, b] = pair, from = { x: b.x, z: b.z };
+  for (let i = 0; i < 60; i++) { p.step(DT, me); world.step(); p.after(); } p.step(DT, me); a.body!.setLinvel({ x: -Math.sin(a.yaw) * 9, y: 0, z: -Math.cos(a.yaw) * 9 }, true); world.step(); p.after(); let worst = -9; for (let i = 0; i < 360; i++) { p.step(DT, me); world.step(); p.after(); for (const c of p.cars) for (const q of p.cars) if (c.id < q.id && c.body && q.body) worst = Math.max(worst, into(crumpled(c), crumpled(q))); }
+  assert.ok(worst < 0.05, `${worst.toFixed(2)} m into each other`); assert.ok(Math.hypot(b.x - from.x, b.z - from.z) > 0.2, 'the next car did not move');
 });
