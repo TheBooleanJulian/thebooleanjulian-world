@@ -5,6 +5,7 @@ import { readFileSync } from 'node:fs';
 const THREE = await import('three'); const { CarModel } = await import('../src/vehicle/model.ts');
 import { PANEL_OFF, WHEEL_OFF } from '../src/vehicle/damage.ts';
 import { SHELLS } from '../src/vehicle/shell.ts';
+import { signShape } from '../src/vehicle/sign.ts';
 import { TUNER } from '../src/vehicle/spec.ts';
 import { DESIGNS } from '../src/traffic/designs.ts';
 const { shellShape } = await import('../src/traffic/shells.ts'); const { Fleet } = await import('../src/traffic/fleet.ts');
@@ -66,6 +67,13 @@ for (const id of Object.keys(SHELLS)) test(`the ${id} body can be drawn as traff
 });
 
 test('traffic changes to the Blender bodies as they arrive, the most common first, and keeps the drawn one where there is none', async () => {
-  const fleet = new Fleet(4), asked: string[] = [], before = fleet.group.children.length; await fleet.wearAll(async id => { asked.push(id); if (id === 'wysh') throw new Error('offline'); return shell(id); });
+  const fleet = new Fleet(4), asked: string[] = [], before = fleet.group.children.length; await fleet.wearAll(async id => { asked.push(id); if (id === 'wysh') throw new Error('offline'); return shell(id); }, async () => signShape(shell('taxi_sign')));
   const weight = (id: string) => DESIGNS.find(d => d.id === id)!.weight; assert.deepEqual([...asked].sort(), Object.keys(SHELLS).sort()); for (let i = 1; i < asked.length; i++) assert.ok(weight(asked[i - 1]) >= weight(asked[i])); assert.equal(fleet.group.children.length, before + asked.length - 1, 'one more mesh each, for the plates');
+});
+
+for (const id of ['aldis', 'pryus']) test(`the ${id} taxi has its sign standing on the roof, only while it is a taxi`, () => {
+  const { L, W, H, wb, r } = DESIGNS.find(d => d.id === id)!.body as { L: number; W: number; H: number; wb: number; r: number }, spec = { ...TUNER, wheelbase: wb, wheelRadius: r, body: { width: W, height: H, length: L } }, car = new CarModel(spec); car.wear(shell(id), SHELLS[id]); const plain = seen(car);
+  car.fitSign(signShape(shell('taxi_sign'))); assert.equal(seen(car), plain, 'an ordinary car shows none'); car.taxi = true; assert.equal(seen(car), plain + 3); const g = car.group.children.at(-1)!, b = new THREE.Box3().setFromObject(g, true), up = spec.cgHeight;
+  assert.ok(b.min.y + up > H - 0.15 && b.min.y + up < H, `feet at ${b.min.y + up}`); assert.ok(b.max.y + up > H + 0.1 && b.max.y + up < H + 0.22, `top at ${b.max.y + up}`); assert.ok(Math.abs(b.min.x + b.max.x) < 0.01 && Math.abs(g.position.z) < 0.9);
+  car.repair(); car.taxi = false; assert.equal(seen(car), plain);
 });

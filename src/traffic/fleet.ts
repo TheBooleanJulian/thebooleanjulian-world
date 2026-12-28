@@ -12,12 +12,12 @@ import { pool } from '../core/glow.ts';
 import { RICH, snowy } from '../core/surface.ts';
 import { loadShell, SHELLS } from '../vehicle/shell.ts';
 import { shellShape } from './shells.ts';
+import { loadSign, taxiWord, type SignShape } from '../vehicle/sign.ts';
+import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 
 const COMMON = [0xe8e9e8, 0xe8e9e8, 0xe8e9e8, 0xaeb3b8, 0xaeb3b8, 0x55595e, 0x1a1c1f, 0x1a1c1f, 0x7d1518, 0x24416e, 0x5b4a3a], WORK = [0xeeeeea, 0xeeeeea, 0xeeeeea, 0xb9bdc0];
 const TINTS: Record<Group, number[]> = { saloon: COMMON, suv: COMMON, mpv: COMMON, van: WORK, lorry: WORK, bus: [0x4a9e3c], moto: COMMON, cycle: COMMON, pmd: COMMON };
 
-/** The front of a taxi's roof sign, white on black, lit green or red by the vehicle's colour. The rest of the sign is the taxi's own colour. */
-function taxiSign(): THREE.Texture { const c = document.createElement('canvas'); c.width = 128; c.height = 48; const g = c.getContext('2d')!; g.fillStyle = '#101010'; g.fillRect(0, 0, 128, 48); g.fillStyle = '#ffffff'; g.font = "700 34px 'Chakra Petch', sans-serif"; g.textAlign = 'center'; g.textBaseline = 'middle'; g.fillText('TAXI', 64, 26); const t = new THREE.CanvasTexture(c); t.colorSpace = THREE.SRGBColorSpace; return t; }
 /** Where a taxi's roof is highest, as a fraction from the nose and a height. */
 function roofTop(d: Design): [number, number] { const b = d.body; if (b.type !== 'car') return [0.5, 1.5]; return b.roof.reduce((best, k) => (k[1] > best[1] ? k : best), [0.5, 0] as [number, number]); }
 
@@ -167,12 +167,19 @@ export class Fleet {
     for (const box of [20, 40] as const) { const s = buildTrailer(TRAILERS[box]), room = Math.ceil(most / 3); for (const g of [s.paint, s.trim, s.tail, s.head]) unbent(g, room); const p = inst(s.paint, paint, true, room), t = inst(s.tail, tail, false, room); for (const o of [p, t]) o.setColorAt(0, new THREE.Color());
       this.trailers.set(box, { paint: p, tail: t, meshes: [p, inst(s.trim, trim, true, room), t, inst(s.head, this.headMat, false, room)] }); }
     // A taxi's roof sign: a rounded block in the taxi's own colour, with the lit word on its front face only.
-    this.signs = inst(new THREE.PlaneGeometry(0.56, 0.155).rotateY(Math.PI).rotateX(0.12).translate(0, 0, -0.1385), new THREE.MeshBasicMaterial({ map: taxiSign(), toneMapped: false }), false, Math.ceil(most / 4)); this.signs.setColorAt(0, new THREE.Color());
+    this.signs = inst(new THREE.PlaneGeometry(0.56, 0.155).rotateY(Math.PI).rotateX(0.12).translate(0, 0, -0.1385), new THREE.MeshBasicMaterial({ map: taxiWord(), toneMapped: false }), false, Math.ceil(most / 4)); this.signs.setColorAt(0, new THREE.Color());
     const block = tube([at(0, 0, -0.045, 0.31, 0.1), at(0, -0.01, 0.07, 0.29, 0.085)], 20, 1, 6, 0.9); this.signBox = inst(block, new THREE.MeshStandardMaterial({ roughness: 0.4, metalness: 0.2 }), true, Math.ceil(most / 4)); this.signBox.setColorAt(0, new THREE.Color());
   }
   /** Fetches the Blender bodies (../vehicle/shell.ts), the most common on the roads first. Each model changes to its own as it arrives, and keeps the drawn one if it can't be had. */
-  async wearAll(load: (id: string) => Promise<THREE.Object3D> = loadShell) {
+  async wearAll(load: (id: string) => Promise<THREE.Object3D> = loadShell, sign: () => Promise<SignShape> = loadSign) {
+    void sign().then(s => this.wearSign(s)).catch(e => console.warn('Taxis keep their plain sign', e));
     for (const d of [...this.sets.keys()].filter(d => SHELLS[d.id]).sort((a, b) => b.weight - a.weight)) try { this.wear(d, await load(d.id)); } catch (e) { console.warn(`${d.name} keeps its drawn body`, e); }
+  }
+  /** Puts the sign made in Blender on every taxi: lit at the front and the back. */
+  private seated = false;
+  wearSign(s: SignShape) {
+    const tone = (g: THREE.BufferGeometry, v: number) => { const o = g.clone(); o.setAttribute('color', new THREE.BufferAttribute(new Float32Array(o.attributes.position.count * 3).fill(v), 3)); return o; }, m = this.signBox.material as THREE.MeshStandardMaterial;
+    this.signBox.geometry.dispose(); this.signBox.geometry = mergeGeometries([tone(s.paint, 1), tone(s.trim, 0.03)]); m.vertexColors = true; m.needsUpdate = true; this.signs.geometry.dispose(); this.signs.geometry = s.display.clone(); this.seated = true;
   }
   /** Draws every vehicle of a model from its Blender body from now on. */
   wear(d: Design, scene: THREE.Object3D) {
@@ -202,7 +209,7 @@ export class Fleet {
       if (o.sign) (o.sign.geometry.attributes.row as THREE.InstancedBufferAttribute).setX(n, this.board.slot(a.sign ?? OFF)); if (o.ad) (o.ad.geometry.attributes.row as THREE.InstancedBufferAttribute).setX(n, (a.ad ?? 0) - 1);
       o.tail.setColorAt(n, a.braking ? c.setRGB(1.7, 0.02, 0.03) : c.setRGB(0.22 + (a.parked ? 0 : this.dark * 0.8), 0.01, 0.015)); o.meshes[3].setColorAt(n, c.setScalar(a.parked ? 0.5 / (0.8 + this.dark * 3) : 1));
       // A taxi's roof sign: green while it's free, red once it's hired.
-      if (a.taxi && cabs < this.signs.instanceMatrix.count) { const [at, top] = roofTop(a.model); if (set.roof) local.makeTranslation(0, set.roof[1] + 0.05, set.roof[0]); else local.makeTranslation(0, top + 0.1, -a.length / 2 + a.length * at); this.signs.setMatrixAt(cabs, local.premultiply(m)); this.signBox.setMatrixAt(cabs, local); this.signBox.setColorAt(cabs, this.paintOf(a, c)); this.signs.setColorAt(cabs++, a.taxi.hired ? c.setRGB(2.4, 0.15, 0.1) : c.setRGB(0.15, 2.4, 0.4)); }
+      if (a.taxi && cabs < this.signs.instanceMatrix.count) { const [at, top] = roofTop(a.model); if (set.roof) local.makeTranslation(0, set.roof[1] + (this.seated ? 0 : 0.05), set.roof[0]); else local.makeTranslation(0, top + (this.seated ? 0.025 : 0.1), -a.length / 2 + a.length * at); this.signs.setMatrixAt(cabs, local.premultiply(m)); this.signBox.setMatrixAt(cabs, local); this.signBox.setColorAt(cabs, this.paintOf(a, c)); this.signs.setColorAt(cabs++, a.taxi.hired ? c.setRGB(2.4, 0.15, 0.1) : c.setRGB(0.15, 2.4, 0.4)); }
       // A prime mover's trailer, posed where the traffic dragged it.
       const tr = a.trailer, h = tr ? this.trailers.get(tr.box) : undefined; if (tr && h) { const k = hauled.get(tr.box) ?? 0; if (k < h.paint.instanceMatrix.count) { hauled.set(tr.box, k + 1); { const td = tr.dents; for (const g of h.meshes) { const q = g.geometry.attributes as Record<string, THREE.InstancedBufferAttribute>; q.dent.setXYZW(k, td?.front ?? 0, td?.rear ?? 0, td?.frontLean ?? 0, td?.rearLean ?? 0); q.flank.setXYZW(k, td?.left ?? 0, td?.leftAt ?? 0, td?.right ?? 0, td?.rightAt ?? 0); q.size.setXY(k, TRAILERS[tr.box].L / 2, TRAILERS[tr.box].W / 2); q.dent.needsUpdate = q.flank.needsUpdate = q.size.needsUpdate = true; } } e.set(tr.pitch, tr.yaw, 0); q2.setFromEuler(e);
         local.compose(v.set(tr.x - tr.vx * back, tr.y, tr.z - tr.vz * back), q2, one); for (const g of h.meshes) g.setMatrixAt(k, local); (h.meshes[1].geometry.attributes.spin as THREE.InstancedBufferAttribute).setX(k, -(rolled / TRAILERS[tr.box].r) % (2 * Math.PI)); h.paint.setColorAt(k, c.setHex(CONTAINERS[Math.floor(((a.tint * 6151) % 1) * CONTAINERS.length)])); h.tail.setColorAt(k, a.braking ? c.setRGB(1.7, 0.02, 0.03) : c.setRGB(0.22 + this.dark * 0.8, 0.01, 0.015));

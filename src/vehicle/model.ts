@@ -7,6 +7,7 @@ import { Interior } from './interior.ts';
 import { pool } from '../core/glow.ts';
 import { cutBumper } from './cut.ts';
 import { SHELLS } from './shell.ts';
+import { taxiWord, type SignShape } from './sign.ts';
 import { PANEL_OFF, PANEL_TEAR, tearsAt, WHEEL_OFF } from './damage.ts';
 import { spline } from '../traffic/bodies.ts';
 import { tube, tyre as roundTyre, turned, at as station } from '../traffic/round.ts';
@@ -264,6 +265,15 @@ this.sideMirror(x, base, W, body, trim, dark, amber);
   /** The body colour with the panel lines drawn on it, on a body that has them; and the paint chosen last. */
   private lined: THREE.MeshPhysicalMaterial | null = null; private worn: [number, number] = [-1, 0];
   /** Whether there is a hybrid's inverter and its orange cables under the bonnet. */
+  /** A taxi's roof sign, on its highest point: put on once with fitSign(), and shown only while the car is a taxi. */
+  private cab: THREE.Group | null = null; private isCab = false;
+  fitSign(s: SignShape) {
+    if (this.cab) return; this.group.updateMatrixWorld(true); const skins = this.skins(), g = this.cab = new THREE.Group(); let best = { y: -Infinity, z: 0 };
+    for (let z = -0.8; z < 0.9; z += 0.1) { const y = this.touch(skins, new THREE.Vector3(0.2, 4, z), new THREE.Vector3(0, -1, 0))?.at.y ?? -Infinity; if (y > best.y + 0.002) best = { y, z }; }
+    for (const [geo, mat] of [[s.paint, this.coat], [s.trim, new THREE.MeshStandardMaterial({ color: 0x1b1e23, roughness: 0.7 })], [s.display, new THREE.MeshBasicMaterial({ map: taxiWord(), color: new THREE.Color(0.15, 2.4, 0.4), toneMapped: false })]] as const) { const m = new THREE.Mesh(geo, mat); m.castShadow = geo !== s.display; g.add(m); }
+    g.position.set(0, best.y, best.z); g.visible = this.isCab; this.group.add(g);
+  }
+  set taxi(on: boolean) { this.isCab = on; if (this.cab) this.cab.visible = on; }
   set hybrid(on: boolean) { this.electric = on; this.peek(); }
   /** The big parts of the Blender body that small ones lie on. */
   private skins() { const small = new Set<THREE.Object3D>([this.blob, ...this.mirrors.flatMap(m => m.parts), ...this.riders.map(r => r.m)]); return this.group.children.filter(o => o instanceof THREE.Mesh && !small.has(o)); }
