@@ -85,7 +85,8 @@ export function buildStreets(runs: Run[], index: StripIndex, ox: number, oz: num
     const mid = (i: number, f: number, right: number): [number, number, number] => { const j = Math.min(last, i + 1), mix = (v: ArrayLike<number>) => v[i] + (v[j] - v[i]) * f; return [mix(st.x) - mix(st.tz) * right, mix(st.z) + mix(st.tx) * right, mix(st.up)]; }, half = (i: number, f: number) => st.half[i] + (st.half[Math.min(last, i + 1)] - st.half[i]) * f;
     /** Is there more road, or a junction, beside this place? */
     const meets = (i: number, f: number, side: number, off: number, grow: number) => { const [x, z, y] = mid(i, f, (half(i, f) + off) * side); return !!boxed(x, z, y, grow) || index.some(x, z, (o, j) => o !== st && Math.abs(o.up[j] - y) < 0.9); };
-    const edge = (i: number, side: number) => { const y = st.up[i], tunnel = !!(st.flags[i] & FLAG.roof); return { open: meets(i, 0, side, 0.45, 0), path: !meets(i, 0, side, 1.9, 0), y, tunnel, high: !tunnel && y > RAISED && info.level[i] > 0, sunk: y < SUNK }; };
+    // Below the grass less the kerb's rise, a low kerb would sit under the ground and let the cut edge float: it needs a wall.
+    const edge = (i: number, side: number) => { const y = st.up[i], tunnel = !!(st.flags[i] & FLAG.roof); return { open: meets(i, 0, side, 0.45, 0), path: !meets(i, 0, side, 1.9, 0), y, tunnel, high: !tunnel && y > RAISED && info.level[i] > 0, sunk: y < GRASS - KERB }; };
     for (const side of [-1, 1]) { let a = edge(from, side); for (let i = from; i < to; i++) { const j = i + 1, b = edge(j, side), was = a; a = b; if (was.open && b.open) continue;
       // Where a junction begins between two samples, the kerb runs right up to it.
       let f0 = 0, f1 = 1; if (was.open || b.open) { let lo = 0, hi = 1; for (let k = 0; k < 6; k++) { const m = (lo + hi) / 2; if (meets(i, m, side, 0.45, 0) === was.open) lo = m; else hi = m; } if (was.open) f0 = hi; else f1 = lo; if (f1 - f0 < 0.02) continue; }

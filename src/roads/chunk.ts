@@ -80,7 +80,8 @@ export function buildChunk(ref: ChunkRef, index: StripIndex, wet?: (x: number, z
       // Order corners so each face looks the right way on either side of the road.
       const face = (a: V, b: V, c: V, d: V, tone: number, m = solid) => side < 0 ? quad(m, b, a, d, c, tone) : quad(m, a, b, c, d, tone);
       // On the ground a steel guardrail does; walls of concrete are for bridges, cuttings and tunnels.
-      const rail = need && !tunnel && !high && Math.min(st.up[i], st.up[j]) > 0.75 && Math.max(st.up[i], st.up[j]) <= FLYOVER;
+      // A guardrail only where the road stands on the ground; below the grass the ground is cut and the wall seals its edge.
+      const rail = need && !tunnel && !high && Math.min(st.up[i], st.up[j]) > GRASS && Math.max(st.up[i], st.up[j]) <= FLYOVER;
       if (rail) {
         const [u0, u1] = reach(i, j, side, bit), r0 = lerp(st.half[i], st.half[j], u0), r1 = lerp(st.half[i], st.half[j], u1), p = (u: number, r: number, out: number, up: number) => along(i, u, (r + out) * side, up);
         for (let q = 1; q < BEAM.length; q++) { const [o0, h0] = BEAM[q - 1], [o1, h1] = BEAM[q]; face(p(u1, r1, o0, h0), p(u0, r0, o0, h0), p(u0, r0, o1, h1), p(u1, r1, o1, h1), 0.86, metal); }
