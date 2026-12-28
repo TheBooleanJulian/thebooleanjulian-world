@@ -4,11 +4,12 @@ import { readFileSync } from 'node:fs';
 (globalThis as any).document ??= { createElement: () => ({ width: 0, height: 0, getContext: () => new Proxy({}, { get: () => () => {}, set: () => true }) }) };
 const THREE = await import('three'); const { CarModel } = await import('../src/vehicle/model.ts');
 import { PANEL_OFF, WHEEL_OFF } from '../src/vehicle/damage.ts';
+import { SHELLS } from '../src/vehicle/shell.ts';
 import { TUNER } from '../src/vehicle/spec.ts';
 
 /** The shapes and names in the .glb, without its pictures, which Node can't open. */
-function shell() {
-  const f = readFileSync(new URL('../public/models/aldis.glb', import.meta.url)), n = f.readUInt32LE(12), j = JSON.parse(f.toString('utf8', 20, 20 + n)), bin = f.subarray(28 + n);
+function shell(id = 'aldis') {
+  const f = readFileSync(new URL(`../public/models/${id}.glb`, import.meta.url)), n = f.readUInt32LE(12), j = JSON.parse(f.toString('utf8', 20, 20 + n)), bin = f.subarray(28 + n);
   const read = (k: number) => { const a = j.accessors[k], v = j.bufferViews[a.bufferView], at = (v.byteOffset ?? 0) + (a.byteOffset ?? 0), size = a.type === 'VEC3' ? 3 : 1, out: number[] = []; assert.ok(!v.byteStride || v.byteStride === size * 4); for (let i = 0; i < a.count * size; i++) out.push(a.componentType === 5126 ? bin.readFloatLE(at + i * 4) : a.componentType === 5123 ? bin.readUInt16LE(at + i * 2) : bin.readUInt32LE(at + i * 4)); return out; };
   const mats = j.materials.map((m: { name: string }) => new THREE.MeshStandardMaterial({ name: m.name })), build = (k: number): InstanceType<typeof THREE.Object3D> => { const d = j.nodes[k], o = new THREE.Group(); o.name = d.name; if (d.translation) o.position.fromArray(d.translation);
     if (d.mesh !== undefined) for (const p of j.meshes[d.mesh].primitives) { const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(read(p.attributes.POSITION), 3)); g.setAttribute('normal', new THREE.Float32BufferAttribute(read(p.attributes.NORMAL), 3)); g.setIndex(read(p.indices)); o.add(new THREE.Mesh(g, mats[p.material])); } for (const c of d.children ?? []) o.add(build(c)); return o; };
@@ -36,4 +37,12 @@ test('the bumpers still come off, a crash still crushes the nose, and repair und
 
 test('only a hybrid shows an inverter under the bonnet, and a car without the Blender body has no lids to lose', () => {
   const car = worn(); car.lift(0, 1); const petrol = seen(car); car.hybrid = true; assert.equal(seen(car), petrol + 1); car.lift(0, 0); assert.ok(seen(car) < petrol); assert.equal(new CarModel(TUNER).knockLid(0, 20), null);
+});
+
+test('the Kross body fits its own size, with its mirrors at its own windows and a tailgate that comes off with its window', () => {
+  const spec = { ...TUNER, wheelbase: 2.64, wheelRadius: 0.35, cgHeight: 0.55, body: { width: 1.825, height: 1.62, length: 4.46 } }, car = new CarModel(spec); car.wear(shell('kross'), SHELLS.kross);
+  const b = span(car), up = spec.cgHeight; assert.ok(b.max.z - b.min.z > 4.4 && b.max.z - b.min.z < 4.55, `${b.max.z - b.min.z} m long`); assert.ok(b.max.y + up > 1.6 && b.max.y + up < 1.7, `rails at ${b.max.y + up}`);
+  for (const [k, m] of car.mirrors.entries()) { assert.ok(Math.sign(m.at.x) === (k ? 1 : -1) && m.at.y + up > 1.1 && m.at.y + up < 1.2, `mirror at ${m.at.toArray()}`); assert.ok(m.parts.every(o => o.position.distanceTo(m.at) < 0.3)); }
+  const gate = car.knockLid(1, WHEEL_OFF)!; assert.ok(gate.size.y > 0.5 && gate.size.z > 0.9 && gate.look.children.length >= 4, `${gate.size.toArray()}`); assert.ok(car.knockLid(0, WHEEL_OFF)); for (const k of [0, 1] as const) assert.ok(car.shed(k)!.size.x > 1.6);
+  for (let k = 0; k < 4; k++) car.dent({ x: 0, y: 0.1, z: -2.2 }, { x: 0, y: 0, z: 1 }, 0.1); car.repair(); assert.ok(Math.abs(span(car).min.z - b.min.z) < 1e-4, 'repaired');
 });

@@ -99,7 +99,7 @@ as long as the game is public; the game's credits link to them. **Keep our own c
 | `src/ui/` | The minimap, the full map and the warning lamps |
 | `tools/`, `data/roads/` | The map pipeline and its data (including URA's parking lots, see `data/roads/LICENSE.md`) |
 | `public/map/`, `public/roads/` | The built map that games load |
-| `public/models/aldis.glb` | The low-poly Doyoda Aldis, built by `models/aldis` in Straits Run. `loadShell()` fetches it and `CarModel.wear()` puts it on; a game that does neither keeps the body built in code |
+| `public/models/*.glb` | The low-poly Doyoda Aldis and Coruller Kross, built by `models/` in Straits Run and listed in `SHELLS`. `loadShell(id)` fetches one and `CarModel.wear()` puts it on; a game that does neither keeps the body built in code |
 
 ## License
 
