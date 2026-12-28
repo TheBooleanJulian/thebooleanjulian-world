@@ -5,7 +5,7 @@ import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 export function taxiWord(): THREE.Texture { const c = document.createElement('canvas'); c.width = 128; c.height = 48; const g = c.getContext('2d')!; g.fillStyle = '#101010'; g.fillRect(0, 0, 128, 48); g.fillStyle = '#ffffff'; g.font = "700 34px 'Chakra Petch', sans-serif"; g.textAlign = 'center'; g.textBaseline = 'middle'; g.fillText('TAXI', 64, 26); const t = new THREE.CanvasTexture(c); t.colorSpace = THREE.SRGBColorSpace; return t; }
 
 /** The roof sign made in Blender (models/taxi_sign in Straits Run), counted from the roof under its middle: what takes the taxi's paint, the dark
- * feet and frames, and the two faces with the word. */
+ * frame, and the face at the front with the word. */
 export interface SignShape { paint: THREE.BufferGeometry; trim: THREE.BufferGeometry; display: THREE.BufferGeometry }
 export function signShape(scene: THREE.Object3D): SignShape {
   const out: Record<string, THREE.BufferGeometry[]> = { Body: [], Trim: [], Display: [] }; scene.updateWorldMatrix(true, true);
