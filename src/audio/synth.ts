@@ -6,7 +6,8 @@ export function noiseSource(seed: number) { return () => { seed = (Math.imul(see
  * two turns of a four-stroke cycle. bank: which exhaust each one breathes into; pipe: the length of each exhaust in metres, whose
  * echo colours the note. Uneven gaps between the pulses in one exhaust give the off-beat burble of a cross-plane V8 or a flat-four.
  */
-export interface Engine { id: string; name: string; litres: number; firing: number[]; bank: number[]; pipe: number[]; turbo: boolean; diesel?: boolean }
+export interface Engine { id: string; name: string; litres: number; firing: number[]; bank: number[]; pipe: number[]; turbo: boolean; diesel?: boolean;
+  /** How high it rings against others of its size (1 is plain), and which small unevenness it has (engines.ts). */ tone?: number; seed?: number }
 const even = (n: number) => Array.from({ length: n }, (_, k) => (720 * k) / n);
 export const ENGINES: Record<string, Engine> = {
   i3: { id: 'i3', name: 'Inline three, turbo', litres: 1.6, firing: even(3), bank: [0, 0, 0], pipe: [1.9], turbo: true },
@@ -28,8 +29,8 @@ const BODY: [number, number, number][] = [[85, 1, 0.022], [170, 0.75, 0.016], [3
  * Each firing sends a pulse down its exhaust: the block and pipe ring with it, and the pulse comes back once from the open end.
  */
 export function engineLoop(rate: number, rpm: number, load: number, engine: Engine = ENGINES.i6): Float32Array<ArrayBuffer> {
-  const cycle = 120 / rpm, cycles = Math.max(4, Math.round(1.1 / cycle)), n = Math.round(cycles * cycle * rate), out = new Float32Array(n), rnd = noiseSource(rpm + load * 97 + 5 + engine.firing.length * 31);
-  const size = Math.cbrt(2 / engine.litres), cyl = engine.firing.length, body = BODY.map(([f, a, d]): [number, number, number] => [f * size, a, d / size]);
+  const cycle = 120 / rpm, cycles = Math.max(4, Math.round(1.1 / cycle)), n = Math.round(cycles * cycle * rate), out = new Float32Array(n), rnd = noiseSource(rpm + load * 97 + 5 + engine.firing.length * 31 + (engine.seed ?? 0) * 131);
+  const size = Math.cbrt(2 / engine.litres) * (engine.tone ?? 1), cyl = engine.firing.length, body = BODY.map(([f, a, d]): [number, number, number] => [f * size, a, d / size]);
   // Each cylinder is always slightly stronger or weaker than the next: that unevenness is what makes it growl.
   const strength = Array.from({ length: cyl }, () => 1 + rnd() * 0.16), tail = Math.round(rate * 0.09 / size), smooth = engine.turbo ? 0.7 : 1, knock = engine.diesel ? 2.2 : 1;
   const echoes = engine.pipe.map(l => Math.round((2 * l / 343) * rate)), punch = (0.0006 / knock);
@@ -50,6 +51,30 @@ export function whineLoop(rate: number): Float32Array<ArrayBuffer> {
   const n = rate, out = new Float32Array(n), rnd = noiseSource(11);
   for (let i = 0; i < n; i++) { const t = i / rate; out[i] = Math.sin(6.28318 * 440 * t) * 0.5 + Math.sin(6.28318 * 880 * t + 1) * 0.25 + Math.sin(6.28318 * 1320 * t + 2) * 0.12 + Math.sin(6.28318 * 3100 * t) * 0.06 + rnd() * 0.05; }
   return level(out, 0.12, 1);
+}
+/** The note motorLoop() is made at, in Hz: play it faster or slower to follow the motor. */
+export const MOTOR_HZ = 400;
+/** An electric motor's song, one second long so it loops without a click: its own notes, with a little unsteadiness from the inverter. */
+export function motorLoop(rate: number, parts: [number, number][]): Float32Array<ArrayBuffer> {
+  const n = rate, out = new Float32Array(n), rnd = noiseSource(11);
+  for (let i = 0; i < n; i++) { const t = i / rate; let v = rnd() * 0.03; for (const [k, a] of parts) v += Math.sin(6.28318530718 * Math.round(MOTOR_HZ * k) * t + k) * a; out[i] = v * (1 + 0.08 * Math.sin(6.28318530718 * 9 * t)); }
+  return level(out, 0.12, 1);
+}
+/** How fast to play a motor's loop, and how loud it is: silent at rest, clearest pulling away or slowing, lost under the tyres at speed. pull: 0 to 1, either way. */
+export function motorMix(hz: number, speed: number, pull: number): { rate: number; gain: number } {
+  const v = Math.abs(speed); return { rate: Math.max(0.02, (hz * v) / 27.8 / MOTOR_HZ), gain: ramp(0.2, 3, v) * (0.1 + 0.34 * pull) * (1 - 0.45 * ramp(14, 38, v)) };
+}
+/** Whether a hybrid's engine is running, how fast, and for how long it has been that way (seconds). */
+export interface Burn { on: boolean; rpm: number; since: number }
+export const COLD: Burn = { on: false, rpm: 0, since: 9 };
+/**
+ * A hybrid's engine from one moment to the next. It pulls away on the motor alone; a firm foot or a fast road starts the engine, which then
+ * turns at the speed the power needs, not in step with the wheels, as there are no gears to change. It runs a few seconds at least.
+ */
+export function hybridStep(b: Burn, dt: number, d: { speed: number; throttle: number; idle: number; redline: number }): Burn {
+  const v = Math.abs(d.speed), wants = d.throttle > 0.5 || (v > 17 && d.throttle > 0.08) || (v > 8 && d.throttle > 0.3), since = b.since + dt;
+  const on = wants ? b.on || since > 0.4 : b.on && since < 3, target = on ? Math.max(d.idle * 1.45, d.redline * (0.24 + 0.6 * d.throttle * Math.min(1, 0.45 + v / 24))) : 0;
+  return { on, rpm: Math.max(0, b.rpm + (target - b.rpm) * (1 - Math.exp(-dt * (target > b.rpm ? 2.8 : 5)))), since: wants && on ? 0 : on === b.on ? since : 0 };
 }
 /** How many times a second an engine fires at this speed: half the cylinders every turn of the crank. */
 export const firingRate = (engine: Engine, rpm: number) => (rpm / 60) * engine.firing.length / 2;
