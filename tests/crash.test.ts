@@ -8,6 +8,7 @@ import { bangOf } from '../src/audio/carsound.ts';
 import { rotate } from '../src/vehicle/car.ts';
 import { TUNER } from '../src/vehicle/spec.ts';
 
+const dice = (seed: number) => () => { seed = (seed * 16807) % 2147483647; return seed / 2147483647; };
 const kmh = (speed: number) => speed * 3.6;
 
 test('a car that hit a wall at 40 km/h can still reverse away and drive forward', () => {
@@ -50,9 +51,8 @@ test('a car that hit a wall at 40 km/h can still reverse away and drive forward'
 
   // And it still steers: full lock at about 30 km/h turns the car well away from its heading.
   const yaw0 = rotate(car.body.rotation(), { x: 0, y: 0, z: -1 });
-  for (let i = 0; i < 4 / DT; i++) drive(0.3, -1, kmh(car.telemetry.speed) > 30 ? 0.3 : 0);
-  const yaw1 = rotate(car.body.rotation(), { x: 0, y: 0, z: -1 });
-  const turned = Math.acos(Math.max(-1, Math.min(1, yaw0.x * yaw1.x + yaw0.z * yaw1.z))) * 180 / Math.PI;
+  let turned = 0; // the furthest it turned: it may meet the barrier beside the road, and straighten up along it
+  for (let i = 0; i < 4 / DT; i++) { drive(0.3, -1, kmh(car.telemetry.speed) > 30 ? 0.3 : 0); const yaw1 = rotate(car.body.rotation(), { x: 0, y: 0, z: -1 }); turned = Math.max(turned, Math.acos(Math.max(-1, Math.min(1, yaw0.x * yaw1.x + yaw0.z * yaw1.z))) * 180 / Math.PI); }
   assert.ok(turned > 15, `still steers (turned ${turned.toFixed(0)} deg in 4 s)`);
 });
 
@@ -65,9 +65,9 @@ test('with both front wheels torn loose, a front-wheel-drive car still pulls awa
 });
 
 test('a vehicle that was hit does not straighten up through the car it rests against, and drives on once there is room', () => {
-  const at = setup(), { world, car } = at, st = place('TPE-E', 3000).strip, f = frameAt(st, 3000), t = new Traffic(net.index, world, () => 0.5), lat = laneAt(st, 3000, 1); start(at, st, 3000, 0, lat);
+  const at = setup(), { world, car } = at, st = place('TPE-E', 3000).strip, f = frameAt(st, 3000), t = new Traffic(net.index, world, dice(5)), lat = laneAt(st, 3000, 1); start(at, st, 3000, 0, lat);
   const me = () => { const p = car.body.translation(), v = car.body.linvel(); return { x: p.x, y: p.y - TUNER.cgHeight, z: p.z, vx: v.x, vz: v.z, length: 4.6, width: 1.8 }; }, p = me();
-  t.target = 1; for (let k = 0; k < 50 && !t.cars.length; k++) t.populate(p, true); const c = t.cars[0] as Vehicle; t.cars.length = 1; t.target = 0; (t as any).think = (v: Vehicle) => { v.accel = 0; };
+  t.target = 40; const van = (v: Vehicle) => v.kind.id === 'van'; for (let k = 0; k < 40 && !t.cars.some(van); k++) { t.cars.length = 0; t.populate(p, true); } const c = t.cars.find(van)!; t.cars.length = 0; t.cars.push(c); t.target = 0; (t as any).think = (v: Vehicle) => { v.accel = 0; };
   // It stands beside the player's car, turned about 20 degrees away from it; straight in its lane, it would be inside the car.
   const yaw = Math.atan2(-f.tx, -f.tz), out = (c.width + 1.8) / 2 - 0.35, x = f.x - f.tz * (lat + out), z = f.z + f.tx * (lat + out);
   Object.assign(c, { strip: st, s: 3000, lat: lat + out, x, y: f.y, z, yaw, speed: 0, spots: [{ strip: st, s: 3000, lat: lat + out }] }); (t as any).steer(c, x, z, p); Object.assign(c, { loose: true, still: 0 });
