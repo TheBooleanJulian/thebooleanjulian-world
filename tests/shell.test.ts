@@ -7,6 +7,7 @@ import { PANEL_OFF, WHEEL_OFF } from '../src/vehicle/damage.ts';
 import { SHELLS } from '../src/vehicle/shell.ts';
 import { TUNER } from '../src/vehicle/spec.ts';
 import { DESIGNS } from '../src/traffic/designs.ts';
+const { shellShape } = await import('../src/traffic/shells.ts'); const { Fleet } = await import('../src/traffic/fleet.ts');
 
 /** The shapes and names in the .glb, without its pictures, which Node can't open. */
 function shell(id = 'aldis') {
@@ -55,4 +56,16 @@ for (const id of Object.keys(SHELLS)) test(`the ${id} body is the size of its de
   for (const [k, m] of car.mirrors.entries()) assert.ok(Math.sign(m.at.x) === (k ? 1 : -1) && m.at.y + up > 0.85 && m.at.y + up < H - 0.2, `mirror at ${m.at.toArray()}`);
   for (const k of [0, 1] as const) { assert.ok(car.knockLid(k, WHEEL_OFF)); assert.ok(car.shed(k)!.size.x > 1.4); }
   for (let k = 0; k < 4; k++) car.dent({ x: 0, y: 0.1, z: b.min.z + 0.05 }, { x: 0, y: 0, z: 1 }, 0.1); car.repair(); assert.ok(Math.abs(span(car).min.z - b.min.z) < 1e-4, 'repaired'); assert.equal(seen(car), shut);
+});
+
+for (const id of Object.keys(SHELLS)) test(`the ${id} body can be drawn as traffic, with four wheels that turn and lamps at both ends`, () => {
+  const { shape, roof } = shellShape(shell(id)), d = DESIGNS.find(d => d.id === id)!.body as { L: number; H: number; wb: number; r: number }, tris = [shape.paint, shape.trim, shape.tail, shape.head].reduce((n, g) => n + g.attributes.position.count / 3, 0);
+  assert.ok(tris > 700 && tris < 3000, `${tris} triangles`); shape.paint.computeBoundingBox(); assert.ok(Math.abs(shape.paint.boundingBox!.max.z - d.L / 2) < 0.12 && shape.paint.boundingBox!.min.y > 0.05);
+  const hubs = new Set<string>(), h = shape.trim.attributes.hub; for (let i = 0; i < h.count; i++) if (h.getX(i) > 0) { assert.ok(Math.abs(h.getX(i) - d.r) < 0.02 && Math.abs(Math.abs(h.getY(i)) - d.wb / 2) < 0.03, `axle at ${h.getX(i)}, ${h.getY(i)}`); hubs.add(h.getY(i).toFixed(1)); } assert.equal(hubs.size, 2);
+  for (const [g, end] of [[shape.head, -1], [shape.tail, 1]] as const) { g.computeBoundingBox(); assert.ok(g.boundingBox!.getCenter(new THREE.Vector3()).z * end > d.wb / 2); } assert.ok(shape.plate); assert.ok(roof[1] > d.H - 0.09 && roof[1] < d.H + 0.02, `roof at ${roof}`);
+});
+
+test('traffic changes to the Blender bodies as they arrive, the most common first, and keeps the drawn one where there is none', async () => {
+  const fleet = new Fleet(4), asked: string[] = [], before = fleet.group.children.length; await fleet.wearAll(async id => { asked.push(id); if (id === 'wysh') throw new Error('offline'); return shell(id); });
+  const weight = (id: string) => DESIGNS.find(d => d.id === id)!.weight; assert.deepEqual([...asked].sort(), Object.keys(SHELLS).sort()); for (let i = 1; i < asked.length; i++) assert.ok(weight(asked[i - 1]) >= weight(asked[i])); assert.equal(fleet.group.children.length, before + asked.length - 1, 'one more mesh each, for the plates');
 });

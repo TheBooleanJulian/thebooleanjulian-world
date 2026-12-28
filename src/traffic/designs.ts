@@ -113,7 +113,7 @@ export const DESIGNS: Design[] = [
     front: [M(0.5, 0.62, 0.8, 'black'), M(0.48, 0.66, 0.68, 'paint', 0.02), M(0.48, 0.72, 0.74, 'paint', 0.02), P(0.5, 0.86, 0.76, 0.83, 'head'), M(0.5, 0.34, 0.5, 'black'), M(0.24, 0.48, 0.58, 'plate', 0.025)],
     rear: [M(0.84, 0.95, 0.98, 'tail'), P(0.55, 0.86, 0.91, 1.0, 'tail'), M(0.26, 0.68, 0.8, 'plate'), M(0.82, 0.36, 0.5, 'black')] } },
   // Toyota Corolla Cross
-  { id: 'kross', name: 'Doyoda Coruller Kross', group: 'suv', power: 'hybrid', weight: 1.0, body: { type: 'car', L: 4.46, W: 1.825, H: 1.62, wb: 2.64, fo: 0.95, r: 0.35, low: 0.32, cladding: true, rails: true,
+  { id: 'kross', name: 'Doyoda Kross', group: 'suv', power: 'hybrid', weight: 1.0, body: { type: 'car', L: 4.46, W: 1.825, H: 1.62, wb: 2.64, fo: 0.95, r: 0.35, low: 0.32, cladding: true, rails: true,
     top: [[0, 0.7], [0.02, 0.78], [0.06, 0.86], [0.18, 0.95], [0.3, 1.04], [0.55, 1.06], [0.82, 1.09], [0.94, 1.08], [1, 1.04]],
     roof: [[0.29, 0], [0.37, 1.32], [0.46, 1.6], [0.6, 1.62], [0.78, 1.6], [0.88, 1.48], [0.96, 0]], s: 0.46, e: 0.84, windows: [[0.37, 0.55], [0.565, 0.76], [0.775, 0.85]],
     front: [M(0.55, 0.4, 0.72, 'black'), M(0.45, 0.34, 0.4, 'black'), P(0.5, 0.88, 0.78, 0.86, 'head'), M(0.5, 0.75, 0.77, 'chrome'), M(0.26, 0.52, 0.62, 'plate', 0.025)],
