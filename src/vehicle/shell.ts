@@ -17,6 +17,13 @@ export const SHELLS: Record<string, Fit> = {
   sienda: { url: '/models/sienda.glb', front: [0.63, 0.866], rear: [0.665, 1.25], white: [0.65, 1.02], lamps: 0.205, fold: 0.84 },
   vyos: { url: '/models/vyos.glb', front: [0.74, 0.8], rear: [0.69, 0.965], white: [0.69, 0.88], lamps: 0.12, fold: 0.68 },
   wysh: { url: '/models/wysh.glb', front: [0.72, 0.82], rear: [0.71, 1], white: [0.69, 0.88], lamps: 0.135, fold: 0.68 },
+  konna: { url: '/models/konna.glb', front: [0.83, 0.62], rear: [0.82, 0.79], white: [0.845, 0.65], lamps: 0, fold: 0.83 },
+  konna_ev: { url: '/models/konna_ev.glb', front: [0.83, 0.62], rear: [0.82, 0.79], white: [0.845, 0.65], lamps: 0, fold: 0.83 },
+  pryus50: { url: '/models/pryus50.glb', front: [0.7, 0.75], rear: [0.715, 1.0], white: [0.7, 0.88], lamps: 0.12, fold: 0.68 },
+  ioneq: { url: '/models/ioneq.glb', front: [0.78, 0.74], rear: [0.72, 0.99], white: [0.52, 0.97], lamps: 0.06, fold: 0.68 },
+  esix: { url: '/models/esix.glb', front: [0.79, 0.81], rear: [0.74, 1.0], white: [0.74, 0.87], lamps: 0.14, fold: 0.78 },
+  eklass: { url: '/models/eklass.glb', front: [0.8, 0.75], rear: [0.76, 0.905], white: [0.72, 0.788], lamps: 0.055, fold: 0.74 },
+  latytude: { url: '/models/latytude.glb', front: [0.8, 0.75], rear: [0.76, 0.945], white: [0.75, 0.888], lamps: 0.075, fold: 0.74 },
 };
 
 /** Loads a car body made in Blender, for CarModel.wear(). The loader is fetched only when this is called. */

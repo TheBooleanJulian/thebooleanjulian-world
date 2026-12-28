@@ -161,7 +161,7 @@ export const DESIGNS: Design[] = [
     front: [M(0.42, 0.5, 0.76, 'black'), M(0.4, 0.62, 0.65, 'chrome', 0.02), M(0.08, 0.57, 0.7, 'chrome', 0.03), P(0.46, 0.92, 0.74, 0.82, 'head'), M(0.6, 0.34, 0.46, 'black'), M(0.26, 0.35, 0.45, 'plate', 0.025)],
     rear: [P(0.42, 0.92, 0.95, 1.03, 'tail'), M(0.42, 0.98, 1.0, 'chrome'), M(0.26, 0.74, 0.86, 'plate'), M(0.6, 0.36, 0.42, 'chrome'), M(0.85, 0.42, 0.52, 'black')] } },
   // Hyundai Kona (SX2): one thin light bar across the top of the nose, the main lamps low in the bumper
-  { id: 'konna', name: 'Hyunday Konna', group: 'suv', power: 'hybrid', weight: 0.7, body: { type: 'car', L: 4.385, W: 1.825, H: 1.585, wb: 2.66, fo: 0.88, r: 0.34, low: 0.3, cladding: true,
+  { id: 'konna', name: 'Hyunday Konna', group: 'suv', power: 'hybrid', weight: 0.5, body: { type: 'car', L: 4.35, W: 1.825, H: 1.585, wb: 2.66, fo: 0.88, r: 0.343, low: 0.3, cladding: true,
     top: [[0, 0.7], [0.02, 0.78], [0.07, 0.87], [0.2, 0.96], [0.3, 1.04], [0.55, 1.06], [0.82, 1.09], [0.94, 1.09], [1, 1.05]],
     roof: [[0.29, 0], [0.37, 1.3], [0.46, 1.56], [0.6, 1.585], [0.78, 1.56], [0.88, 1.44], [0.96, 0]], s: 0.46, e: 0.84, windows: [[0.37, 0.55], [0.565, 0.77], [0.785, 0.85]],
     front: [M(0.86, 0.84, 0.86, 'head'), P(0.55, 0.86, 0.52, 0.64, 'head'), M(0.45, 0.36, 0.5, 'black'), M(0.24, 0.6, 0.7, 'plate', 0.02)],
@@ -467,10 +467,30 @@ export const FIFTH = 4.75;
 /** Shipping container colours. */
 export const CONTAINERS = [0xc8622a, 0x8c2a28, 0x2a5a9a, 0x3f7f4a, 0x8a8f94, 0xd9a83a, 0xe8e8e2, 0x2b6f78];
 
-/** Taxis: models that serve as taxis here and the colours of the fleets, by how common each is (our estimate). No company's name or
- * logo is drawn: a taxi shows only its colour and a TAXI sign on the roof, green when it's free and red when it's hired. */
-export const TAXI_MODELS: { id: string; weight: number }[] = [{ id: 'pryus', weight: 0.45 }, { id: 'aldis', weight: 0.25 }, { id: 'konna', weight: 0.3 }];
-export const TAXI_COLOURS: { hex: number; weight: number }[] = [{ hex: 0x1f5fbf, weight: 0.5 }, { hex: 0xf2c200, weight: 0.12 }, { hex: 0xb3222a, weight: 0.1 }, { hex: 0xe8e9e8, weight: 0.15 }, { hex: 0x14161a, weight: 0.05 }, { hex: 0x2aa7a0, weight: 0.08 }];
+/** A model drawn from the lines of one like it, scaled to its own size: shown only until its Blender body (vehicle/shell.ts) has loaded. */
+const like = (id: string, over: Partial<Design> & { id: string; name: string }, body: { L: number; W: number; H: number; wb: number; fo: number; r: number }): Design => {
+  const d = DESIGNS.find(o => o.id === id)!, b = d.body as Extract<Body, { type: 'car' }>; return { ...d, weight: 0, ...over, body: { ...b, ...body, roof: b.roof.map(([f, y]): [number, number] => [f, y * body.H / b.H]) } };
+};
+DESIGNS.push(
+  like('konna', { id: 'konna_ev', name: 'Hyunday Konna Electric', power: 'ev', weight: 0.2 }, { L: 4.35, W: 1.825, H: 1.585, wb: 2.66, fo: 0.88, r: 0.343 }),
+  // Met only as taxis: a weight of 0 keeps them out of the other traffic
+  like('pryus', { id: 'pryus50', name: 'Doyoda Pryus Mk4' }, { L: 4.54, W: 1.76, H: 1.47, wb: 2.7, fo: 0.95, r: 0.325 }),
+  like('pryus', { id: 'ioneq', name: 'Hyunday Ioneq' }, { L: 4.47, W: 1.82, H: 1.45, wb: 2.7, fo: 0.88, r: 0.318 }),
+  like('wysh', { id: 'esix', name: 'BYT E-Six', power: 'ev' }, { L: 4.56, W: 1.82, H: 1.63, wb: 2.83, fo: 0.88, r: 0.345 }),
+  like('kamry', { id: 'latytude', name: 'Renolt Latytude', power: 'petrol' }, { L: 4.89, W: 1.83, H: 1.49, wb: 2.76, fo: 1.02, r: 0.335 }),
+  like('cklass', { id: 'eklass', name: 'Merzedes-Bens E-Klass', power: 'diesel' }, { L: 4.868, W: 1.854, H: 1.474, wb: 2.874, fo: 0.84, r: 0.335 }),
+);
+
+/** Taxis: the models that serve as taxis here, each in the colours of the fleets that run it, by the shares in Straits Run's docs/reference/singapore-vehicle-fleet-reference.xlsx
+ * (estimates). No company's name or logo is drawn: a taxi shows only its colour and a TAXI sign on the roof, green when it's free and red when it's hired. */
+const BLUE = 0x1f5fbf, YELLOW = 0xf2c200, RED = 0xb3222a, LIME = 0x9ac93a, COPPER = 0xa5633a, DEEP_GREEN = 0x1f5a3c;
+const cab = (id: string, ...fleets: [hex: number, weight: number][]) => ({ id, weight: fleets.reduce((a, [, w]) => a + w, 0), colours: fleets.map(([hex, weight]) => ({ hex, weight })) });
+export const TAXI_MODELS = [
+  cab('pryus50', [BLUE, 0.141], [LIME, 0.072], [RED, 0.058]), cab('ioneq', [BLUE, 0.165]), cab('esix', [BLUE, 0.094], [YELLOW, 0.037]), cab('pryus', [YELLOW, 0.088]),
+  cab('konna', [BLUE, 0.035], [DEEP_GREEN, 0.025]), cab('konna_ev', [BLUE, 0.035], [DEEP_GREEN, 0.025]), cab('latytude', [RED, 0.058]), cab('eklass', [RED, 0.029]), cab('aldis', [LIME, 0.043]), cab('kamry', [COPPER, 0.018]),
+];
+/** The colour of a taxi of this model, from its own tint, so that everyone sees it in the same one. */
+export const taxiPaint = (id: string, tint: number): number => weighted(TAXI_MODELS.find(m => m.id === id)!.colours, (tint * 7919) % 1).hex;
 /** One of a weighted list; `r` is between 0 and 1. */
 export function weighted<T extends { weight: number }>(list: T[], r: number): T { const total = list.reduce((a, d) => a + d.weight, 0); let at = r * total; for (const d of list) { if (at < d.weight) return d; at -= d.weight; } return list[list.length - 1]; }
 
