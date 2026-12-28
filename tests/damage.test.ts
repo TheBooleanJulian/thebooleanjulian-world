@@ -36,7 +36,7 @@ test('player damage knocks off mirrors, springs bonnet and boot and tears a whee
   const wheel = new Damage(), diag = WHEEL_OFF / Math.SQRT2;
   wheel.hit(diag, diag, W, L, LOW);
   assert.deepEqual(wheel.parts.wheels, [true, false, false, false]);
-  assert.equal(wheel.grip(0), 0);
+  assert.ok(wheel.grip(0) > 0.3 && wheel.grip(0) < 0.6, 'a loose wheel limps: with no grip at all, a front-wheel-drive car could not move after a head-on hit');
   assert.ok(wheel.grip(1) > 0);
   wheel.clear();
   assert.deepEqual(wheel.parts.wheels, [false, false, false, false]);

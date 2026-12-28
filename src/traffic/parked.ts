@@ -14,7 +14,7 @@ const CELL = 80, SOLID = 38, ALARM = 14;
 const MIX: [Design['group'], number][] = [['saloon', 0.42], ['suv', 0.28], ['mpv', 0.17], ['van', 0.13]];
 interface Parked extends Vehicle { lot: Lot; /** Until when its alarm sounds, and when the next blast is due. */ alarm: number; blast: number }
 export class ParkedCars extends Traffic implements Listener {
-  declare readonly cars: Parked[]; protected override group = bits(32, 0xffff & ~32); private cells = new Map<string, Lot[]>(); private had = new Map<Lot, Parked>(); private land: Land;
+  declare readonly cars: Parked[]; /* a group of their own: they stop each other, and the town's traffic still passes beside them untouched */ protected override group = bits(64, 0xffff & ~32); private cells = new Map<string, Lot[]>(); private had = new Map<Lot, Parked>(); private land: Land;
   /** How far away they are drawn, and how many at most: the nearest. */ reach = 210; most = 150;
   constructor(streets: StripIndex, land: Land, world: RAPIER_TYPES.World | null) { super(streets, world, () => 0.5); this.land = land; this.ids = 1e6; }
   protected override spots() { return []; }
@@ -31,7 +31,7 @@ export class ParkedCars extends Traffic implements Listener {
     for (const { l, d } of near) if (!this.had.has(l) && d > 3) this.park(l);
   }
   private park(l: Lot) {
-    let r = l.pick, group = MIX[0][0]; for (const [g, w] of MIX) { if (r < w) { group = g; r /= w; break; } r -= w; } let model = pickModel(group, r); if (size(model).length > 5.25) model = pickModel('saloon', r); const dims = size(model), kind = KINDS.find(k => k.id === group) ?? KINDS[0], fx = -Math.sin(l.yaw), fz = -Math.cos(l.yaw), y = l.up + this.land.at(l.x, l.z);
+    let r = l.pick, group = MIX[0][0]; for (const [g, w] of MIX) { if (r < w) { group = g; r /= w; break; } r -= w; } const room = Math.min(5.25, l.room); let model = pickModel(group, r); if (size(model).length > room) model = pickModel('saloon', r); for (let i = 1; size(model).length > room; i++) { if (i > 12) return; /* too tight for any car: the lot stays empty */ model = pickModel(i % 2 ? 'suv' : 'saloon', (r + i * 0.0833) % 1); } const dims = size(model), kind = KINDS.find(k => k.id === group) ?? KINDS[0], fx = -Math.sin(l.yaw), fz = -Math.cos(l.yaw), y = l.up + this.land.at(l.x, l.z);
     const c: Parked = { lot: l, alarm: 0, blast: 0, parked: true, id: ++this.ids, kind, model, tint: r, eager: 1, length: dims.length, width: dims.width, spots: [], speed: 0, strip: null as never, s: 0, lat: 0, lane: 0, want: 0, accel: 0, braking: false, signal: 0, x: l.x, y, z: l.z, yaw: l.yaw, pitch: Math.atan2(this.land.at(l.x + fx * 2, l.z + fz * 2) - this.land.at(l.x - fx * 2, l.z - fz * 2), 4), loose: false, still: 9, body: null, vx: 0, vz: 0, nextLook: 0, seen: new Set(), exit: false, pinned: false, ride: 0, filter: false, town: false, roll: 0, hazard: false };
     this.cars.push(c); this.had.set(l, c);
   }

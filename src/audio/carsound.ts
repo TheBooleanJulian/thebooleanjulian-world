@@ -21,6 +21,9 @@ export const airCut = (d: number) => Math.max(900, 18000 * Math.exp(-d / 140));
 /** Which passing-engine loop: 0 petrol, 1 diesel, 2 electric. A hybrid runs on its motor below about 45 km/h. */
 export function humFor(power: Power, speed: number): number { return power === 'diesel' ? 1 : power === 'ev' || (power === 'hybrid' && speed < 12.5) ? 2 : 0; }
 
+/** How bad a crash sounds, 0 a nudge to 1 a wreck. hit: the hardest change of speed in it, in m/s, of the player's car or of what it hit. */
+export const bangOf = (hit: number) => Math.max(0, Math.min(1, (hit - 0.9) / 11));
+
 export class CarSound {
   readonly ctx: AudioContext;
   readonly out: GainNode;
@@ -31,7 +34,7 @@ export class CarSound {
   private road: Loop & { filter: BiquadFilterNode }; private wind: Loop & { filter: BiquadFilterNode }; private squeal: Loop & { filter: BiquadFilterNode }; private scrape: Loop & { filter: BiquadFilterNode };
   private turbo: OscillatorNode; private turboGain: GainNode; private wet: GainNode;
   private hiss: AudioBuffer; private rumble: AudioBuffer;
-  private boost = 0; private gear = 1; private throttle = 0; private lastHit = 0; private volume = 1; private live = false;
+  private boost = 0; private gear = 1; private throttle = 0; private lastHit = 0; private lastHard = 0; private volume = 1; private live = false;
 
   /** engine: what the player's car has under the bonnet; see ENGINES. */
   engineType: Engine;
@@ -95,7 +98,7 @@ export class CarSound {
     set(this.tone.frequency, m.cutoff); set(this.turbo.frequency, 3600 + this.boost * 5200, 0.05); set(this.turboGain.gain, this.engineType.turbo ? 0.014 * this.boost * this.boost : 0);
     set(this.road.gain.gain, m.road, 0.08); set(this.road.filter.frequency, m.roadTone, 0.1); set(this.wind.gain.gain, m.wind, 0.15); set(this.wind.filter.frequency, 380 + d.speed * 9, 0.2);
     set(this.squeal.gain.gain, m.squeal, 0.05); set(this.squeal.src.playbackRate, m.squealTone, 0.06); set(this.scrape.gain.gain, m.scrape, 0.03); set(this.wet.gain, m.echo, 0.25);
-    if (hit > 0.9 && t - this.lastHit > 0.14) { this.lastHit = t; const k = Math.min(1, (hit - 0.9) / 13); this.bang(k); }
+    if (hit > 0.9 && (t - this.lastHit > 0.14 || hit > this.lastHard * 1.5) /* a brush just before must not swallow the crash itself */) { this.lastHit = t; this.lastHard = hit; this.bang(bangOf(hit)); }
   }
   /** Only the horn and the relay are heard, in the garage. */
   hush() { const t = this.ctx.currentTime; for (const g of [this.engineGain.gain, this.road.gain.gain, this.wind.gain.gain, this.squeal.gain.gain, this.scrape.gain.gain, ...(this.spin ? [this.spin.loop.gain.gain] : [])]) g.setTargetAtTime(0, t, 0.05); }
@@ -119,8 +122,9 @@ export class CarSound {
   /** Crash sounds, made once: three strengths, three of each. */
   private crashes: AudioBuffer[][] = [];
   private bang(k: number) {
-    const c = this.ctx, step = k < 0.12 ? 0 : k < 0.45 ? 1 : 2, src = c.createBufferSource(), g = c.createGain(), tone = c.createBiquadFilter(); src.buffer = this.crashes[step][Math.floor(Math.random() * 3)]; src.playbackRate.value = 0.92 + Math.random() * 0.16;
-    tone.type = 'lowpass'; tone.frequency.value = 3500 + 14000 * k; g.gain.value = 0.35 + 1.25 * Math.sqrt(k); src.connect(tone).connect(g).connect(this.bus); src.start(c.currentTime + 0.005); src.onended = () => g.disconnect();
+    const c = this.ctx, step = k < 0.1 ? 0 : k < 0.42 ? 1 : 2, src = c.createBufferSource(), g = c.createGain(), tone = c.createBiquadFilter(); src.buffer = this.crashes[step][Math.floor(Math.random() * 3)]; src.playbackRate.value = 0.92 + Math.random() * 0.16;
+    tone.type = 'lowpass'; tone.frequency.value = 6000 + 12000 * k; g.gain.value = 0.4 + 1.5 * Math.sqrt(k); src.connect(tone).connect(g).connect(this.bus); src.start(c.currentTime + 0.005); src.onended = () => g.disconnect();
+    if (step) { this.puff(this.hiss, 'bandpass', 1700 + 500 * Math.random(), 0.5, 0.5 + 1.1 * k, 0.0008, 0.03 + 0.03 * k, 0.005); this.puff(this.hiss, 'highpass', 3800, 0.4, 0.12 + 0.45 * k, 0.004, 0.06 + 0.12 * k, 0.012); } // the crack of the first blow, and sheet metal tearing
   }
   private voices: { id: number; loop: Loop; filter: BiquadFilterNode; air: BiquadFilterNode; pan: PannerNode; hum: Loop[] }[] = [];
   /**

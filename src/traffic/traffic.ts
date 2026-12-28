@@ -3,7 +3,7 @@ import { boxFor, fresh, knock, type Dents } from './dents.ts';
 import { arc } from '../core/arc.ts';
 import { calm, FLASH, HONK, react, type Outburst, type Temper } from './temper.ts';
 import { clamp } from '../roads/line.ts';
-import { GROUP } from '../roads/collision.ts';
+import { bits, GROUP } from '../roads/collision.ts';
 import { spotAt, type Route } from '../roads/route.ts';
 import { frameAt, levelAt, LANE, lanesAt, MARGIN, type Strip, type StripIndex } from '../roads/strip.ts';
 import { type Buses, busFor, OFF } from './services.ts';
@@ -481,6 +481,15 @@ export class Traffic {
     for (const c of this.cars) if (c.body && !c.loose && c.from === undefined) { const v = c.body.linvel(), w = c.body.angvel(), t = c.trailer?.body, tv = t?.linvel(), hit = !!t && !!tv && (Math.hypot(tv.x - c.trailer!.vx, tv.z - c.trailer!.vz) > 0.25 || Math.abs(t.angvel().y) > 0.15);
       if (hit || Math.hypot(v.x - c.vx, v.z - c.vz) > 0.25 || Math.abs(w.y) > 0.15) { c.loose = true; c.still = 0; c.braking = true; c.hazard = false; if (c.taxi) c.taxi.stopAt = null; } }
   }
+  /**
+   * Whether a stopped vehicle can straighten up in its lane without swinging into something. It waits for as long as the player's car is in
+   * the way; other traffic it stops minding after a while, or two that lean on each other would stay there for good.
+   */
+  private room(c: Vehicle, to: Spot): boolean {
+    const f = frameAt(to.strip, to.s), yaw = Math.atan2(-f.tx, -f.tz), k = size(c.model), high = (k.height - 0.35) / 2, patient = c.still < 12;
+    return !this.world!.intersectionWithShape({ x: f.x - f.tz * to.lat, y: c.y + 0.35 + high, z: f.z + f.tx * to.lat }, { x: 0, y: Math.sin(yaw / 2), z: 0, w: Math.cos(yaw / 2) },
+      new RAPIER.Cuboid(k.width / 2, high, k.length / 2), undefined, bits(4, 4), undefined, c.body!, o => { const b = o.parent(); return !!b && b.isDynamic() && b !== c.trailer?.body && (patient || b.gravityScale() > 0); });
+  }
   protected slide(c: Vehicle, dt: number) {
     const b = c.body!, v = b.linvel(), t = b.translation(), q = b.rotation(); c.yaw = 2 * Math.atan2(q.y, q.w); c.x = t.x; c.z = t.z; c.speed = Math.hypot(v.x, v.z); c.vx = v.x; c.vz = v.z;
     const fx = -Math.sin(c.yaw), fz = -Math.cos(c.yaw), along = v.x * fx + v.z * fz, across = v.x * -fz + v.z * fx, cut = (a: number, by: number) => Math.sign(a) * Math.max(0, Math.abs(a) - by * dt), a = cut(along, 3.6), s = cut(across, 7.5); c.rolled = (c.rolled ?? 0) + a * dt;
@@ -489,6 +498,6 @@ export class Traffic {
     c.still = c.speed < 0.4 ? c.still + dt : 0; if (c.still < (c.racer ? 0.6 : 3)) return;
     // Drive on if it is still pointing roughly the right way; otherwise wait there with its brake lights on.
     const home = this.spots(c.x, c.y, c.z, fx, fz).filter(p => { const f = frameAt(p.strip, p.s); return f.tx * fx + f.tz * fz > 0.93 && Math.abs(p.lat) < f.half - 1.2 && p.strip.s[p.strip.n - 1] - p.s > 20; })[0];
-    if (home) { this.move(c, home); c.loose = false; c.speed = 0; c.accel = 0; }
+    if (home && this.room(c, home)) { this.move(c, home); c.loose = false; c.speed = 0; c.accel = 0; }
   }
 }

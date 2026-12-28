@@ -16,17 +16,20 @@ export const bayAt = (st: Strip, s: number, side: number): Bay | undefined => st
 export const setback = (st: Strip, s: number, side: number): number => { const b = bayAt(st, s, side); return b ? LOT[b.kind].deep : 0; };
 
 /** One lot, and the car in it if it has one: the middle, which way a car in it faces, and a number from 0 to 1 that picks the car. */
-export interface Lot { x: number; z: number; up: number; yaw: number; pick: number; taken: boolean }
+export interface Lot { x: number; z: number; up: number; yaw: number; pick: number; taken: boolean; /** The longest car there is room for, in metres: on the inside of a bend the lots crowd together. */ room: number }
 /** Most lots are taken. */
 export const FULL = 0.86;
 /** A number from 0 to 1 that is always the same for the same lot, so that everybody online sees the same cars. */
 const dice = (a: number, b: number) => { let h = Math.imul(a ^ 0x9e3779b9, 0x85ebca6b) ^ Math.imul(b + 1, 0xc2b2ae35); h = Math.imul(h ^ (h >>> 15), 0x2c1b3c6d); h = Math.imul(h ^ (h >>> 12), 0x297a2d39); return ((h ^ (h >>> 15)) >>> 0) / 4294967296; };
 /** Every lot of a street. at: a place along it (spotAt in junctions.ts). */
 export function lots(st: Strip, id: number, at: (st: Strip, s: number) => { x: number; z: number; tx: number; tz: number; half: number; up: number }): Lot[] {
-  return (st.street?.park ?? []).flatMap((b, k) => Array.from({ length: b.many }, (_, i) => {
+  return (st.street?.park ?? []).flatMap((b, k) => { const row = Array.from({ length: b.many }, (_, i): Lot => {
     const { along, deep } = LOT[b.kind], p = at(st, b.from + (i + 0.5) * along), pick = dice(id, k * 1000 + i), way = st.street!.one || b.side < 0 ? 1 : -1, wobble = dice(id, k * 1000 + i + 500) - 0.5, r = b.side * (p.half + deep / 2 + wobble * 0.16);
     // Along the kerb a car faces the way its side of the road goes; nose in, most drivers in Singapore back in.
     const nose = b.kind ? (dice(id, k * 1000 + i + 700) < 0.7 ? -b.side : b.side) : 0, hx = b.kind ? -p.tz * nose : p.tx * way, hz = b.kind ? p.tx * nose : p.tz * way, on = b.kind ? 0 : (dice(id, k * 1000 + i + 300) - 0.5) * 0.4;
-    return { x: p.x - p.tz * r + p.tx * on, z: p.z + p.tx * r + p.tz * on, up: p.up, yaw: Math.atan2(-hx, -hz) + wobble * 0.035, pick, taken: dice(id, k * 1000 + i + 900) < FULL };
-  }));
+    return { x: p.x - p.tz * r + p.tx * on, z: p.z + p.tx * r + p.tz * on, up: p.up, yaw: Math.atan2(-hx, -hz) + wobble * 0.035, pick, taken: dice(id, k * 1000 + i + 900) < FULL, room: Infinity };
+  });
+    // No car is longer than the way to the middle of the next one, so two neighbours always fit.
+    if (!b.kind) for (let i = 1; i < row.length; i++) if (row[i - 1].taken && row[i].taken) { const d = Math.hypot(row[i].x - row[i - 1].x, row[i].z - row[i - 1].z) - 0.1; row[i - 1].room = Math.min(row[i - 1].room, d); row[i].room = Math.min(row[i].room, d); }
+    return row; });
 }
