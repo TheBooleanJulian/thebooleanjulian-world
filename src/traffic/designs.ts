@@ -478,6 +478,7 @@ DESIGNS.push(
   like('pryus', { id: 'ioneq', name: 'Hyunday Ioneq' }, { L: 4.47, W: 1.82, H: 1.45, wb: 2.7, fo: 0.88, r: 0.318 }),
   like('wysh', { id: 'esix', name: 'BYT E-Six', power: 'ev' }, { L: 4.56, W: 1.82, H: 1.63, wb: 2.83, fo: 0.88, r: 0.345 }),
   like('kamry', { id: 'latytude', name: 'Renolt Latytude', power: 'petrol' }, { L: 4.89, W: 1.83, H: 1.49, wb: 2.76, fo: 1.02, r: 0.335 }),
+  like('wysh', { id: 'ng5', name: 'NG 5', power: 'ev' }, { L: 4.544, W: 1.818, H: 1.513, wb: 2.659, fo: 0.92, r: 0.33 }),
   like('cklass', { id: 'eklass', name: 'Merzedes-Bens E-Klass', power: 'diesel' }, { L: 4.868, W: 1.854, H: 1.474, wb: 2.874, fo: 0.84, r: 0.335 }),
 );
 
@@ -487,7 +488,7 @@ const BLUE = 0x1f5fbf, YELLOW = 0xf2c200, RED = 0xb3222a, LIME = 0x9ac93a, COPPE
 const cab = (id: string, ...fleets: [hex: number, weight: number][]) => ({ id, weight: fleets.reduce((a, [, w]) => a + w, 0), colours: fleets.map(([hex, weight]) => ({ hex, weight })) });
 export const TAXI_MODELS = [
   cab('pryus50', [BLUE, 0.141], [LIME, 0.072], [RED, 0.058]), cab('ioneq', [BLUE, 0.165]), cab('esix', [BLUE, 0.094], [YELLOW, 0.037]), cab('pryus', [YELLOW, 0.088]),
-  cab('konna', [BLUE, 0.035], [DEEP_GREEN, 0.025]), cab('konna_ev', [BLUE, 0.035], [DEEP_GREEN, 0.025]), cab('latytude', [RED, 0.058]), cab('eklass', [RED, 0.029]), cab('aldis', [LIME, 0.043]), cab('kamry', [COPPER, 0.018]),
+  cab('konna', [BLUE, 0.035], [DEEP_GREEN, 0.025]), cab('konna_ev', [BLUE, 0.035], [DEEP_GREEN, 0.025]), cab('latytude', [RED, 0.058]), cab('eklass', [RED, 0.029]), cab('ng5', [LIME, 0.029]), cab('aldis', [LIME, 0.043]), cab('kamry', [COPPER, 0.018]),
 ];
 /** The colour of a taxi of this model, from its own tint, so that everyone sees it in the same one. */
 export const taxiPaint = (id: string, tint: number): number => weighted(TAXI_MODELS.find(m => m.id === id)!.colours, (tint * 7919) % 1).hex;

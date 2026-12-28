@@ -23,6 +23,7 @@ export const SHELLS: Record<string, Fit> = {
   ioneq: { url: '/models/ioneq.glb', front: [0.78, 0.74], rear: [0.72, 0.99], white: [0.52, 0.97], lamps: 0.06, fold: 0.68 },
   esix: { url: '/models/esix.glb', front: [0.79, 0.81], rear: [0.74, 1.0], white: [0.74, 0.87], lamps: 0.14, fold: 0.78 },
   eklass: { url: '/models/eklass.glb', front: [0.8, 0.75], rear: [0.76, 0.905], white: [0.72, 0.788], lamps: 0.055, fold: 0.74 },
+  ng5: { url: '/models/ng5.glb', front: [0.79, 0.77], rear: [0.76, 0.93], white: [0.59, 0.88], lamps: 0.1, fold: 0.72 },
   latytude: { url: '/models/latytude.glb', front: [0.8, 0.75], rear: [0.76, 0.945], white: [0.75, 0.888], lamps: 0.075, fold: 0.74 },
 };
 
