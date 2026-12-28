@@ -38,16 +38,28 @@ export const DESIGNS: Design[] = [
     roof: [[0.3, 0], [0.37, 1.2], [0.45, 1.4], [0.56, 1.435], [0.67, 1.41], [0.75, 1.26], [0.82, 0]], s: 0.45, e: 0.7, windows: [[0.37, 0.535], [0.55, 0.74]],
     front: [P(0.42, 0.85, 0.68, 0.75, 'head'), M(0.42, 0.72, 0.745, 'chrome'), M(0.4, 0.66, 0.71, 'black'), M(0.56, 0.33, 0.56, 'black'), M(0.44, 0.27, 0.33, 'black'), P(0.6, 0.8, 0.36, 0.5, 'black'), M(0.26, 0.43, 0.54, 'plate', 0.02)],
     rear: [P(0.36, 0.86, 0.85, 0.94, 'tail'), M(0.36, 0.89, 0.915, 'chrome'), M(0.26, 0.66, 0.78, 'plate'), M(0.75, 0.3, 0.4, 'black')] } },
-  // Honda Civic (FE, eleventh generation)
-  { id: 'cyvic', name: 'Honta Cyvic', group: 'saloon', power: 'petrol', weight: 1.0, body: { type: 'car', L: 4.68, W: 1.8, H: 1.415, wb: 2.735, fo: 0.93, r: 0.32,
+  // Toyota Camry (XV80 body): long and low, lamps like a hammerhead and a grille as wide as the car
+  { id: 'kamry', name: 'Doyoda Kamry', group: 'saloon', power: 'hybrid', weight: 0.35, body: { type: 'car', L: 4.92, W: 1.84, H: 1.455, wb: 2.825, fo: 0.98, r: 0.335,
+    top: [[0, 0.6], [0.02, 0.68], [0.06, 0.74], [0.18, 0.84], [0.31, 0.95], [0.55, 0.99], [0.8, 1.03], [0.9, 1.06], [0.98, 1.03], [1, 0.98]],
+    roof: [[0.31, 0], [0.39, 1.21], [0.47, 1.42], [0.56, 1.455], [0.66, 1.43], [0.78, 1.24], [0.88, 0]], s: 0.47, e: 0.7, windows: [[0.39, 0.55], [0.565, 0.77]],
+    front: [P(0.4, 0.88, 0.67, 0.74, 'head'), M(0.4, 0.68, 0.71, 'black'), M(0.72, 0.26, 0.52, 'black'), M(0.26, 0.42, 0.53, 'plate', 0.02)],
+    rear: [P(0.42, 0.88, 0.84, 0.95, 'tail'), M(0.42, 0.9, 0.93, 'black'), M(0.26, 0.64, 0.76, 'plate'), M(0.8, 0.28, 0.38, 'black')] } },
+  // Toyota Vios (XP150 facelift): a short, tall little saloon with a big grille
+  { id: 'vyos', name: 'Doyoda Vyos', group: 'saloon', power: 'petrol', weight: 0.5, body: { type: 'car', L: 4.425, W: 1.73, H: 1.475, wb: 2.55, fo: 0.88, r: 0.3,
+    top: [[0, 0.6], [0.02, 0.69], [0.06, 0.76], [0.17, 0.86], [0.28, 0.96], [0.55, 0.99], [0.8, 1.02], [0.88, 1.05], [0.97, 1.03], [1, 0.97]],
+    roof: [[0.28, 0], [0.36, 1.23], [0.45, 1.44], [0.55, 1.475], [0.67, 1.45], [0.76, 1.28], [0.84, 0]], s: 0.44, e: 0.72, windows: [[0.36, 0.53], [0.545, 0.74]],
+    front: [P(0.4, 0.83, 0.69, 0.77, 'head'), M(0.4, 0.7, 0.74, 'black'), M(0.52, 0.27, 0.55, 'black'), P(0.6, 0.78, 0.32, 0.46, 'black'), M(0.26, 0.42, 0.53, 'plate', 0.02)],
+    rear: [P(0.4, 0.83, 0.84, 0.95, 'tail'), M(0.26, 0.64, 0.76, 'plate'), M(0.72, 0.28, 0.38, 'black')] } },
+  // Honda Civic (FB body, with the later turbo engine)
+  { id: 'cyvic', name: 'Honta Cyvic', group: 'saloon', power: 'petrol', weight: 1.0, body: { type: 'car', L: 4.525, W: 1.755, H: 1.435, wb: 2.67, fo: 0.93, r: 0.316,
     top: [[0, 0.58], [0.02, 0.66], [0.07, 0.72], [0.2, 0.8], [0.33, 0.9], [0.55, 0.95], [0.8, 0.99], [0.9, 1.0], [0.97, 0.98], [1, 0.94]],
-    roof: [[0.33, 0], [0.4, 1.18], [0.48, 1.39], [0.58, 1.415], [0.66, 1.39], [0.78, 1.18], [0.88, 0]], s: 0.48, e: 0.66, windows: [[0.4, 0.56], [0.575, 0.77]],
+    roof: [[0.33, 0], [0.4, 1.197], [0.48, 1.41], [0.58, 1.435], [0.66, 1.41], [0.78, 1.197], [0.88, 0]], s: 0.48, e: 0.66, windows: [[0.4, 0.56], [0.575, 0.77]],
     front: [P(0.38, 0.86, 0.66, 0.72, 'head'), M(0.38, 0.6, 0.7, 'black'), M(0.5, 0.3, 0.46, 'black'), P(0.62, 0.82, 0.33, 0.45, 'black'), M(0.26, 0.47, 0.58, 'plate', 0.02)],
     rear: [P(0.3, 0.88, 0.86, 0.92, 'tail'), M(0.3, 0.87, 0.9, 'black'), M(0.26, 0.62, 0.74, 'plate'), M(0.8, 0.3, 0.42, 'black')] } },
-  // Toyota Prius (XW50): a wedge with a kammback tail and boomerang lamps; a common taxi too
-  { id: 'pryus', name: 'Doyoda Pryus', group: 'saloon', power: 'hybrid', weight: 1.0, body: { type: 'car', L: 4.54, W: 1.76, H: 1.47, wb: 2.7, fo: 0.93, r: 0.31,
+  // Toyota Prius (XW60's size): a wedge with a kammback tail and boomerang lamps; a common taxi too
+  { id: 'pryus', name: 'Doyoda Pryus', group: 'saloon', power: 'hybrid', weight: 1.0, body: { type: 'car', L: 4.6, W: 1.78, H: 1.43, wb: 2.75, fo: 0.93, r: 0.335,
     top: [[0, 0.55], [0.02, 0.62], [0.06, 0.68], [0.2, 0.78], [0.29, 0.88], [0.55, 0.95], [0.8, 1.02], [0.9, 1.05], [0.97, 1.04], [1, 1.0]],
-    roof: [[0.27, 0], [0.34, 1.2], [0.42, 1.43], [0.48, 1.47], [0.58, 1.44], [0.75, 1.3], [0.92, 1.08], [0.96, 0]], s: 0.42, e: 0.6, windows: [[0.35, 0.52], [0.535, 0.76], [0.775, 0.86]],
+    roof: [[0.27, 0], [0.34, 1.167], [0.42, 1.391], [0.48, 1.43], [0.58, 1.401], [0.75, 1.265], [0.92, 1.051], [0.96, 0]], s: 0.42, e: 0.6, windows: [[0.35, 0.52], [0.535, 0.76], [0.775, 0.86]],
     front: [P(0.42, 0.86, 0.62, 0.7, 'head'), M(0.3, 0.6, 0.64, 'black'), M(0.48, 0.26, 0.46, 'black'), P(0.56, 0.74, 0.3, 0.5, 'black'), M(0.26, 0.47, 0.57, 'plate', 0.02)],
     rear: [P(0.62, 0.86, 0.7, 0.97, 'tail'), M(0.62, 0.93, 0.97, 'black'), M(0.26, 0.6, 0.72, 'plate'), M(0.7, 0.28, 0.38, 'black')] } },
   // Mercedes-Benz C-Class (W205)
@@ -81,7 +93,7 @@ export const DESIGNS: Design[] = [
     front: [M(0.78, 0.36, 0.62, 'black'), P(0.5, 0.86, 0.62, 0.69, 'head', 0.02), M(0.26, 0.42, 0.52, 'plate', 0.02)],
     rear: [M(0.84, 0.88, 0.905, 'tail'), P(0.6, 0.88, 0.83, 0.93, 'tail'), M(0.26, 0.62, 0.74, 'plate'), M(0.8, 0.3, 0.42, 'black')] } },
   // Honda Jazz / Fit (GK): one box, a long windscreen and a tall roof
-  { id: 'jass', name: 'Honta Jass', group: 'saloon', power: 'petrol', weight: 0.8, body: { type: 'car', L: 4.0, W: 1.695, H: 1.525, wb: 2.53, fo: 0.8, r: 0.3,
+  { id: 'jass', name: 'Honta Jass', group: 'saloon', power: 'petrol', weight: 0.8, body: { type: 'car', L: 4.045, W: 1.695, H: 1.525, wb: 2.53, fo: 0.8, r: 0.3,
     top: [[0, 0.6], [0.02, 0.68], [0.06, 0.75], [0.14, 0.84], [0.21, 0.92], [0.55, 0.96], [0.8, 1.0], [0.94, 1.0], [1, 0.97]],
     roof: [[0.2, 0], [0.28, 1.15], [0.38, 1.47], [0.48, 1.525], [0.75, 1.51], [0.88, 1.44], [0.97, 0]], s: 0.4, e: 0.86, windows: [[0.27, 0.32], [0.335, 0.52], [0.535, 0.76], [0.775, 0.86]],
     front: [P(0.32, 0.8, 0.7, 0.78, 'head'), M(0.32, 0.72, 0.77, 'black'), M(0.48, 0.3, 0.5, 'black'), M(0.24, 0.4, 0.5, 'plate', 0.02)],
@@ -95,9 +107,9 @@ export const DESIGNS: Design[] = [
 
   // ---------- SUVs and crossovers ----------
   // Honda Vezel / HR-V (RV): body-colour slats in the grille and a light bar across the tail
-  { id: 'vesel', name: 'Honta Vesel', group: 'suv', power: 'hybrid', weight: 1.5, body: { type: 'car', L: 4.33, W: 1.79, H: 1.59, wb: 2.61, fo: 0.9, r: 0.34, low: 0.3, cladding: true,
+  { id: 'vesel', name: 'Honta Vesel', group: 'suv', power: 'hybrid', weight: 1.5, body: { type: 'car', L: 4.295, W: 1.77, H: 1.605, wb: 2.61, fo: 0.9, r: 0.335, low: 0.3, cladding: true,
     top: [[0, 0.68], [0.02, 0.76], [0.06, 0.83], [0.18, 0.92], [0.29, 1.02], [0.55, 1.04], [0.82, 1.07], [0.94, 1.06], [1, 1.02]],
-    roof: [[0.28, 0], [0.36, 1.3], [0.46, 1.56], [0.56, 1.59], [0.72, 1.55], [0.84, 1.4], [0.95, 0]], s: 0.46, e: 0.8, windows: [[0.36, 0.55], [0.565, 0.74]],
+    roof: [[0.28, 0], [0.36, 1.312], [0.46, 1.575], [0.56, 1.605], [0.72, 1.565], [0.84, 1.413], [0.95, 0]], s: 0.46, e: 0.8, windows: [[0.36, 0.55], [0.565, 0.74]],
     front: [M(0.5, 0.62, 0.8, 'black'), M(0.48, 0.66, 0.68, 'paint', 0.02), M(0.48, 0.72, 0.74, 'paint', 0.02), P(0.5, 0.86, 0.76, 0.83, 'head'), M(0.5, 0.34, 0.5, 'black'), M(0.24, 0.48, 0.58, 'plate', 0.025)],
     rear: [M(0.84, 0.95, 0.98, 'tail'), P(0.55, 0.86, 0.91, 1.0, 'tail'), M(0.26, 0.68, 0.8, 'plate'), M(0.82, 0.36, 0.5, 'black')] } },
   // Toyota Corolla Cross
@@ -107,7 +119,7 @@ export const DESIGNS: Design[] = [
     front: [M(0.55, 0.4, 0.72, 'black'), M(0.45, 0.34, 0.4, 'black'), P(0.5, 0.88, 0.78, 0.86, 'head'), M(0.5, 0.75, 0.77, 'chrome'), M(0.26, 0.52, 0.62, 'plate', 0.025)],
     rear: [P(0.4, 0.88, 0.94, 1.02, 'tail'), M(0.4, 0.97, 0.99, 'chrome'), M(0.26, 0.72, 0.84, 'plate'), M(0.82, 0.38, 0.52, 'black')] } },
   // Toyota Harrier (XU80): a long nose, a sloping tail and one thin light bar across the back
-  { id: 'harryer', name: 'Doyoda Harryer', group: 'suv', power: 'hybrid', weight: 1.0, body: { type: 'car', L: 4.74, W: 1.855, H: 1.66, wb: 2.69, fo: 1.0, r: 0.35, low: 0.32, pillars: 'black',
+  { id: 'harryer', name: 'Doyoda Harryer', group: 'suv', power: 'hybrid', weight: 1.0, body: { type: 'car', L: 4.74, W: 1.855, H: 1.66, wb: 2.69, fo: 1.0, r: 0.36, low: 0.32, pillars: 'black',
     top: [[0, 0.68], [0.02, 0.76], [0.07, 0.84], [0.2, 0.94], [0.32, 1.04], [0.55, 1.07], [0.8, 1.1], [0.93, 1.1], [1, 1.05]],
     roof: [[0.31, 0], [0.39, 1.32], [0.48, 1.62], [0.58, 1.66], [0.72, 1.62], [0.86, 1.45], [0.95, 0]], s: 0.47, e: 0.76, windows: [[0.39, 0.56], [0.575, 0.79]],
     front: [P(0.5, 0.9, 0.8, 0.86, 'head'), M(0.5, 0.84, 0.855, 'head'), M(0.62, 0.36, 0.7, 'black'), M(0.26, 0.5, 0.6, 'plate', 0.025)],
@@ -157,13 +169,13 @@ export const DESIGNS: Design[] = [
 
   // ---------- MPVs ----------
   // Toyota Sienta (XP170): black lines run down from the lamps; sliding doors
-  { id: 'sienda', name: 'Doyoda Sienda', group: 'mpv', power: 'hybrid', weight: 1.3, body: { type: 'car', L: 4.26, W: 1.695, H: 1.675, wb: 2.75, fo: 0.75, r: 0.31, low: 0.28, slide: true,
+  { id: 'sienda', name: 'Doyoda Sienda', group: 'mpv', power: 'hybrid', weight: 1.3, body: { type: 'car', L: 4.26, W: 1.695, H: 1.695, wb: 2.75, fo: 0.75, r: 0.3, low: 0.28, slide: true,
     top: [[0, 0.62], [0.02, 0.7], [0.06, 0.78], [0.13, 0.88], [0.19, 0.96], [0.55, 1.0], [0.82, 1.02], [0.95, 1.02], [1, 0.99]],
-    roof: [[0.18, 0], [0.26, 1.25], [0.35, 1.6], [0.45, 1.675], [0.85, 1.66], [0.93, 1.6], [0.98, 0]], s: 0.38, e: 0.9, windows: [[0.25, 0.3], [0.315, 0.48], [0.495, 0.74], [0.755, 0.9]],
+    roof: [[0.18, 0], [0.26, 1.265], [0.35, 1.619], [0.45, 1.695], [0.85, 1.68], [0.93, 1.619], [0.98, 0]], s: 0.38, e: 0.9, windows: [[0.25, 0.3], [0.315, 0.48], [0.495, 0.74], [0.755, 0.9]],
     front: [P(0.4, 0.82, 0.73, 0.83, 'head'), P(0.62, 0.74, 0.34, 0.73, 'black'), M(0.4, 0.34, 0.5, 'black'), M(0.4, 0.69, 0.74, 'black'), M(0.24, 0.52, 0.62, 'plate', 0.02)],
     rear: [P(0.66, 0.84, 0.6, 0.97, 'tail'), M(0.26, 0.6, 0.72, 'plate'), M(0.7, 0.32, 0.42, 'black')] } },
   // Honda Freed (GB5): a chrome bar over the grille, sliding doors
-  { id: 'fread', name: 'Honta Fread', group: 'mpv', power: 'hybrid', weight: 1.0, body: { type: 'car', L: 4.265, W: 1.695, H: 1.71, wb: 2.74, fo: 0.75, r: 0.31, low: 0.28, slide: true,
+  { id: 'fread', name: 'Honta Fread', group: 'mpv', power: 'hybrid', weight: 1.0, body: { type: 'car', L: 4.265, W: 1.695, H: 1.71, wb: 2.74, fo: 0.75, r: 0.3, low: 0.28, slide: true,
     top: [[0, 0.64], [0.02, 0.72], [0.06, 0.8], [0.13, 0.9], [0.19, 0.98], [0.55, 1.0], [0.82, 1.02], [0.95, 1.02], [1, 0.99]],
     roof: [[0.18, 0], [0.26, 1.25], [0.36, 1.64], [0.46, 1.71], [0.88, 1.7], [0.95, 1.64], [0.99, 0]], s: 0.38, e: 0.93, windows: [[0.25, 0.3], [0.315, 0.48], [0.495, 0.74], [0.755, 0.92]],
     front: [M(0.6, 0.74, 0.79, 'chrome', 0.02), P(0.6, 0.84, 0.72, 0.84, 'head'), M(0.45, 0.36, 0.52, 'black'), M(0.24, 0.54, 0.64, 'plate', 0.02)],
@@ -181,9 +193,9 @@ export const DESIGNS: Design[] = [
     front: [M(0.6, 0.7, 0.88, 'chrome', 0.02), M(0.56, 0.72, 0.86, 'black', 0.025), P(0.6, 0.84, 0.8, 0.92, 'head'), M(0.5, 0.36, 0.56, 'black'), M(0.24, 0.5, 0.6, 'plate', 0.03)],
     rear: [P(0.64, 0.84, 0.66, 1.03, 'tail'), M(0.64, 0.96, 0.99, 'chrome'), M(0.26, 0.64, 0.76, 'plate'), M(0.75, 0.3, 0.42, 'black')] } },
   // Toyota Wish (AE20): an older, low MPV with ordinary doors
-  { id: 'wysh', name: 'Doyoda Wysh', group: 'mpv', power: 'petrol', weight: 0.8, body: { type: 'car', L: 4.59, W: 1.695, H: 1.59, wb: 2.75, fo: 0.88, r: 0.31, low: 0.26,
+  { id: 'wysh', name: 'Doyoda Wysh', group: 'mpv', power: 'petrol', weight: 0.8, body: { type: 'car', L: 4.595, W: 1.695, H: 1.6, wb: 2.75, fo: 0.88, r: 0.315, low: 0.26,
     top: [[0, 0.6], [0.02, 0.68], [0.06, 0.75], [0.15, 0.84], [0.23, 0.92], [0.55, 0.96], [0.82, 0.99], [0.95, 0.99], [1, 0.96]],
-    roof: [[0.22, 0], [0.3, 1.2], [0.4, 1.52], [0.5, 1.59], [0.82, 1.57], [0.92, 1.5], [0.98, 0]], s: 0.4, e: 0.88, windows: [[0.29, 0.33], [0.345, 0.52], [0.535, 0.75], [0.765, 0.88]],
+    roof: [[0.22, 0], [0.3, 1.208], [0.4, 1.53], [0.5, 1.6], [0.82, 1.58], [0.92, 1.509], [0.98, 0]], s: 0.4, e: 0.88, windows: [[0.29, 0.33], [0.345, 0.52], [0.535, 0.75], [0.765, 0.88]],
     front: [P(0.38, 0.84, 0.68, 0.77, 'head'), M(0.38, 0.64, 0.74, 'chrome', 0.02), M(0.45, 0.3, 0.46, 'black'), M(0.24, 0.48, 0.58, 'plate', 0.02)],
     rear: [P(0.42, 0.84, 0.84, 0.94, 'tail'), M(0.26, 0.62, 0.74, 'plate'), M(0.7, 0.3, 0.4, 'black')] } },
   // Nissan Serena (C27 e-Power): a V of chrome in the grille and black pillars, so the roof seems to float
