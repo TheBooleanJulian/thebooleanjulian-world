@@ -74,6 +74,6 @@ test('traffic changes to the Blender bodies as they arrive, the most common firs
 for (const id of ['aldis', 'pryus']) test(`the ${id} taxi has its sign standing on the roof, only while it is a taxi`, () => {
   const { L, W, H, wb, r } = DESIGNS.find(d => d.id === id)!.body as { L: number; W: number; H: number; wb: number; r: number }, spec = { ...TUNER, wheelbase: wb, wheelRadius: r, body: { width: W, height: H, length: L } }, car = new CarModel(spec); car.wear(shell(id), SHELLS[id]); const plain = seen(car);
   car.fitSign(signShape(shell('taxi_sign'))); assert.equal(seen(car), plain, 'an ordinary car shows none'); car.taxi = true; assert.equal(seen(car), plain + 3); const g = car.group.children.at(-1)!, b = new THREE.Box3().setFromObject(g, true), up = spec.cgHeight;
-  assert.ok(b.min.y + up > H - 0.15 && b.min.y + up < H, `feet at ${b.min.y + up}`); assert.ok(b.max.y + up > H + 0.1 && b.max.y + up < H + 0.22, `top at ${b.max.y + up}`); assert.ok(Math.abs(b.min.x + b.max.x) < 0.01 && Math.abs(g.position.z) < 0.9);
+  assert.ok(b.min.y + up > H - 0.15 && b.min.y + up < H, `feet at ${b.min.y + up}`); assert.ok(b.max.y + up > H + 0.1 && b.max.y + up < H + 0.22, `top at ${b.max.y + up}`); const lit = new THREE.Box3().setFromObject(g.children[2], true); assert.ok(lit.max.z < g.position.z, 'the word is at the front only'); assert.ok(Math.abs(b.min.x + b.max.x) < 0.01 && Math.abs(g.position.z) < 0.9);
   car.repair(); car.taxi = false; assert.equal(seen(car), plain);
 });
