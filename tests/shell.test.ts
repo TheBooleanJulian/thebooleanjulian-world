@@ -6,6 +6,7 @@ const THREE = await import('three'); const { CarModel } = await import('../src/v
 import { PANEL_OFF, WHEEL_OFF } from '../src/vehicle/damage.ts';
 import { SHELLS } from '../src/vehicle/shell.ts';
 import { TUNER } from '../src/vehicle/spec.ts';
+import { DESIGNS } from '../src/traffic/designs.ts';
 
 /** The shapes and names in the .glb, without its pictures, which Node can't open. */
 function shell(id = 'aldis') {
@@ -45,4 +46,13 @@ test('the Kross body fits its own size, with its mirrors at its own windows and 
   for (const [k, m] of car.mirrors.entries()) { assert.ok(Math.sign(m.at.x) === (k ? 1 : -1) && m.at.y + up > 1.1 && m.at.y + up < 1.2, `mirror at ${m.at.toArray()}`); assert.ok(m.parts.every(o => o.position.distanceTo(m.at) < 0.3)); }
   const gate = car.knockLid(1, WHEEL_OFF)!; assert.ok(gate.size.y > 0.5 && gate.size.z > 0.9 && gate.look.children.length >= 4, `${gate.size.toArray()}`); assert.ok(car.knockLid(0, WHEEL_OFF)); for (const k of [0, 1] as const) assert.ok(car.shed(k)!.size.x > 1.6);
   for (let k = 0; k < 4; k++) car.dent({ x: 0, y: 0.1, z: -2.2 }, { x: 0, y: 0, z: 1 }, 0.1); car.repair(); assert.ok(Math.abs(span(car).min.z - b.min.z) < 1e-4, 'repaired');
+});
+
+for (const id of Object.keys(SHELLS)) test(`the ${id} body is the size of its design, lights up, loses its panels and mends`, () => {
+  const { L, W, H, wb, r } = DESIGNS.find(d => d.id === id)!.body as { L: number; W: number; H: number; wb: number; r: number }, spec = { ...TUNER, wheelbase: wb, wheelRadius: r, body: { width: W, height: H, length: L } }, car = new CarModel(spec), up = spec.cgHeight; car.wear(shell(id), SHELLS[id]);
+  const b = span(car), long = b.max.z - b.min.z, shut = seen(car); assert.ok(Math.abs(long - L) < 0.08, `${long} m long, not ${L}`); assert.ok(b.max.y + up > H - 0.03 && b.max.y + up < H + 0.1, `${b.max.y + up} m tall, not ${H}`); assert.ok(b.min.y + up > 0.02);
+  const red = new Set<unknown>(); car.group.traverse(o => { const m = (o as any).material; if (m?.name === 'Taillights') red.add(m); }); assert.equal(red.size, 0, 'every tail lamp shares the one the brakes light');
+  for (const [k, m] of car.mirrors.entries()) assert.ok(Math.sign(m.at.x) === (k ? 1 : -1) && m.at.y + up > 0.85 && m.at.y + up < H - 0.2, `mirror at ${m.at.toArray()}`);
+  for (const k of [0, 1] as const) { assert.ok(car.knockLid(k, WHEEL_OFF)); assert.ok(car.shed(k)!.size.x > 1.4); }
+  for (let k = 0; k < 4; k++) car.dent({ x: 0, y: 0.1, z: b.min.z + 0.05 }, { x: 0, y: 0, z: 1 }, 0.1); car.repair(); assert.ok(Math.abs(span(car).min.z - b.min.z) < 1e-4, 'repaired'); assert.equal(seen(car), shut);
 });

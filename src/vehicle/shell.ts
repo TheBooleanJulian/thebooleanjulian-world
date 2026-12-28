@@ -7,6 +7,16 @@ export interface Fit { url: string; /** Indicators front and back, and the rever
 export const SHELLS: Record<string, Fit> = {
   aldis: { url: '/models/aldis.glb', front: [0.7, 0.665], rear: [0.7, 0.83], white: [0.52, 0.83], lamps: 0, fold: 0.62 },
   kross: { url: '/models/kross.glb', front: [0.7, 0.815], rear: [0.66, 0.985], white: [0.5, 0.985], lamps: 0.17, fold: 0.8 },
+  cyvic: { url: '/models/cyvic.glb', front: [0.74, 0.715], rear: [0.68, 0.95], white: [0.62, 0.87], lamps: 0, fold: 0.64 },
+  jass: { url: '/models/jass.glb', front: [0.7, 0.765], rear: [0.7, 0.97], white: [0.64, 0.92], lamps: 0.085, fold: 0.73 },
+  fread: { url: '/models/fread.glb', front: [0.71, 0.875], rear: [0.72, 1.12], white: [0.58, 1.01], lamps: 0.155, fold: 0.82 },
+  vesel: { url: '/models/vesel.glb', front: [0.77, 0.925], rear: [0.62, 1.1], white: [0.65, 0.98], lamps: 0.19, fold: 0.84 },
+  kamry: { url: '/models/kamry.glb', front: [0.8, 0.75], rear: [0.72, 0.85], white: [0.5, 0.845], lamps: 0.08, fold: 0.72 },
+  harryer: { url: '/models/harryer.glb', front: [0.74, 0.885], rear: [0.76, 1.12], white: [0.55, 1.085], lamps: 0.24, fold: 0.83 },
+  pryus: { url: '/models/pryus.glb', front: [0.76, 0.775], rear: [0.7, 0.935], white: [0.6, 0.935], lamps: 0.1, fold: 0.74 },
+  sienda: { url: '/models/sienda.glb', front: [0.63, 0.866], rear: [0.665, 1.25], white: [0.65, 1.02], lamps: 0.205, fold: 0.84 },
+  vyos: { url: '/models/vyos.glb', front: [0.74, 0.8], rear: [0.69, 0.965], white: [0.69, 0.88], lamps: 0.12, fold: 0.68 },
+  wysh: { url: '/models/wysh.glb', front: [0.72, 0.82], rear: [0.71, 1], white: [0.69, 0.88], lamps: 0.135, fold: 0.68 },
 };
 
 /** Loads a car body made in Blender, for CarModel.wear(). The loader is fetched only when this is called. */
