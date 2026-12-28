@@ -77,3 +77,16 @@ test('a vehicle that was hit does not straighten up through the car it rests aga
 });
 
 test('a crash at town speed already sounds like a crash and not a knock', () => { assert.ok(bangOf(1.2) < 0.1); assert.ok(bangOf(6) > 0.42, 'about 50 km/h into the back of a car'); assert.equal(bangOf(14), 1); });
+
+test('a wreck with every wheel loose still pulls away, stops and takes a bend in the rain, without sliding sideways', async () => {
+  const { default: R } = await import('@dimforge/rapier3d-compat'), { Car: C } = await import('../src/vehicle/car.ts'), { TUNER: T } = await import('../src/vehicle/spec.ts'), { GROUP: G } = await import('../src/roads/collision.ts'); await R.init();
+  const DT = 1 / 120, still = { steer: 0, throttle: 0, brake: 0, handbrake: false };
+  for (const driveRear of [0, 1]) for (const loose of [[0, 1], [2, 3], [0, 1, 2], [0, 1, 2, 3]]) {
+    const start = (speed: number) => { const w = new R.World({ x: 0, y: -9.81, z: 0 }); w.timestep = DT; w.createCollider(R.ColliderDesc.cuboid(500, 1, 500).setTranslation(0, -1, 0).setCollisionGroups(G.floor)); const car = new C(w, { ...T, driveRear }); car.place(0, 0, 0, 0, -1); w.step(); car.wet = 1; car.damage.zones.fill(0.7); for (const i of loose) car.damage.parts.wheels[i] = true;
+      const go = (seconds: number, c: Partial<typeof still>) => { let side = 0; for (let t = 0; t < seconds; t += DT) { car.update(DT, { ...still, ...c }); w.step(); side = Math.max(side, Math.abs(car.telemetry.lateral)); } return side; }; go(1, {}); if (speed) car.body.setLinvel({ x: 0, y: 0, z: -speed }, true); return { car, go }; };
+    const what = `${driveRear ? 'rear' : 'front'}-wheel drive, wheels ${loose} loose`;
+    const a = start(0); a.go(6, { throttle: 1 }); assert.ok(a.car.telemetry.forward * 3.6 > 25, `${what}: only ${(a.car.telemetry.forward * 3.6).toFixed(0)} km/h after 6 s`);
+    const b = start(11); let stop = 0; while (b.car.telemetry.forward > 0.6 || !stop) { b.go(DT, { brake: 1 }); if ((stop += DT) > 9) break; } assert.ok(stop < 3.5, `${what}: ${stop.toFixed(1)} s to stop from 40 km/h`); // timed, as holding the brake at a standstill selects reverse
+    const c = start(11), side = c.go(3, { steer: 1, throttle: 0.4 }), q = c.car.body.rotation(), turned = Math.abs(Math.atan2(2 * (q.w * q.y + q.x * q.z), 1 - 2 * (q.y * q.y + q.x * q.x))) * 57.3; assert.ok(turned > 35, `${what}: turned only ${turned.toFixed(0)} degrees`); assert.ok(side < 1.5, `${what}: slid sideways at ${side.toFixed(1)} m/s`);
+  }
+});

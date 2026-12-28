@@ -22,8 +22,8 @@ export const MIRROR_OFF = 4.5, MIRROR_TEAR = 2.5;
 export const PANEL_OFF = 5.5, PANEL_TEAR = 3.5;
 /** Wheels: a knock this hard (about 32 km/h) on a corner tears its wheel loose, or a lighter one (5 m/s) once that corner is crushed. */
 export const WHEEL_OFF = 9, WHEEL_TEAR = 5;
-/** Share of its grip a wheel torn loose still gives. Never nothing: a head-on hit tears both front wheels, and a front-wheel-drive car would then neither pull nor steer. */
-export const LIMP = 0.5;
+/** Share of its grip a wheel torn loose still gives, front and rear. Never nothing: a head-on hit tears both front wheels, and a front-wheel-drive car would then neither pull nor steer. The rear keeps more, or a wreck swings round and slides sideways in every bend. */
+export const LIMP = [0.6, 0.9] as const;
 
 /** Destructible parts beyond the four corners and the bumpers. */
 export interface Parts {
@@ -59,7 +59,7 @@ export class Damage {
   /** Share of the engine's pull that is left. */
   power() { return 1 - 0.45 * this.front ** 1.2; }
   /** Share of a wheel's grip that is left; wheels are numbered as the zones. A wheel torn loose limps along (LIMP). */
-  grip(i: number) { return (this.parts.wheels[i] ? LIMP : 1) * (1 - 0.25 * this.zones[i]); }
+  grip(i: number) { return (this.parts.wheels[i] ? LIMP[i < 2 ? 0 : 1] : 1) * (1 - 0.15 * this.zones[i]); }
   /** Steering offset in radians: a bent front corner pulls towards its side (right is positive). */
   pull() { return (this.zones[1] - this.zones[0]) * 0.035; }
   /** Extra drag from a crumpled front. */
