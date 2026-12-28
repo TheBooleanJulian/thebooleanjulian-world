@@ -1,0 +1,72 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Engine and motor sound: old and new</title>
+<link rel="icon" href="data:,">
+<link rel="stylesheet" href="tokens.css">
+<style>
+  * { box-sizing: border-box; }
+  body { margin: 0; min-height: 100vh; background: var(--bg); color: var(--ink); font: 400 14px/20px var(--font-sans); display: flex; flex-direction: column; }
+  main { width: 100%; max-width: 760px; margin: 0 auto; padding: var(--space-6) var(--space-4); display: grid; gap: var(--space-5); flex: 1; align-content: start; }
+  h1 { font: 700 28px/32px var(--font-display); letter-spacing: 0.04em; text-transform: uppercase; margin: 0 0 var(--space-2); }
+  p { margin: 0; color: var(--ink-muted); }
+  section, fieldset { background: var(--surface); border: 1px solid var(--line); border-radius: var(--radius-lg); padding: var(--space-4); margin: 0; display: grid; gap: var(--space-4); min-width: 0; }
+  label, legend, dt, .label { font: 600 11px/14px var(--font-display); letter-spacing: 0.14em; text-transform: uppercase; color: var(--ink-muted); }
+  select, button { font: 400 14px/20px var(--font-sans); color: var(--ink); background: var(--surface-raised); border: 1px solid var(--line-strong); border-radius: var(--radius-md); height: var(--control-lg); padding: 0 var(--space-3); transition: background var(--dur-fast) var(--ease-out); }
+  select { width: 100%; }
+  button { cursor: pointer; font: 600 12px/16px var(--font-display); letter-spacing: 0.1em; text-transform: uppercase; padding: 0 var(--space-4); }
+  button:hover { background: var(--surface-overlay); }
+  :focus-visible { outline: 2px solid var(--focus-ring); outline-offset: 2px; }
+  #play { background: var(--cyan); border-color: var(--cyan); color: var(--on-accent); min-width: 148px; }
+  button[aria-pressed="true"] { background: var(--surface-overlay); border-color: var(--cyan-ink); color: var(--cyan-ink); }
+  .pair { display: flex; } .pair button { flex: 1; min-width: 96px; } .pair button:first-child { border-radius: var(--radius-md) 0 0 var(--radius-md); } .pair button:last-child { border-radius: 0 var(--radius-md) var(--radius-md) 0; margin-left: -1px; }
+  .bar { display: flex; flex-wrap: wrap; gap: var(--space-3); align-items: center; }
+  .slider { display: grid; grid-template-columns: 130px 1fr 84px; gap: var(--space-3); align-items: center; } .slider[hidden] { display: none; }
+  .slider output { text-align: right; } output, dd { font: 400 13px/18px var(--font-mono); color: var(--ink); }
+  input[type="range"] { width: 100%; accent-color: var(--cyan-ink); height: var(--control-sm); }
+  fieldset:disabled { color: var(--ink-faint); } fieldset:disabled input { opacity: 0.75; } legend { float: left; }
+  dl { margin: 0; display: grid; grid-template-columns: repeat(auto-fit, minmax(96px, 1fr)); gap: var(--space-3); } dd { margin: var(--space-1) 0 0; }
+  .track { height: 4px; border-radius: var(--radius-pill); background: var(--surface-overlay); overflow: hidden; } #progress { height: 100%; width: 0; background: var(--cyan-ink); }
+  #status { font: 500 11.5px/16px var(--font-mono); color: var(--ink-muted); } #status.bad { color: var(--danger); }
+  footer { padding: var(--space-4); text-align: center; color: var(--ink-muted); border-top: 1px solid var(--line); }
+  @media (max-width: 520px) { .slider { grid-template-columns: 1fr auto; } .slider input { grid-column: 1 / -1; grid-row: 2; } }
+  @media (prefers-reduced-motion: reduce) { * { transition: none !important; } }
+</style>
+</head>
+<body>
+<main>
+  <header><h1>Engine sound, old and new</h1><p>Old is what the game plays today. New is worked out live from a simulated engine or motor. Both get the same revs, speed and pedals, and are matched in loudness.</p></header>
+  <section>
+    <div><label for="voice">Vehicle voice</label><select id="voice" style="margin-top: var(--space-2)"></select></div>
+    <div class="bar">
+      <button id="play" type="button">Start sound</button>
+      <div class="pair" role="group" aria-label="Which sound"><button id="old" type="button">Old</button><button id="new" type="button">New</button></div>
+      <div class="pair" role="group" aria-label="Who drives"><button id="auto" type="button">Automatic run</button><button id="hand" type="button">By hand</button></div>
+      <span id="status" role="status">Stopped</span>
+    </div>
+    <div class="slider"><label for="volume">Volume</label><input id="volume" type="range" min="0" max="100" value="70"><output id="v-volume"></output></div>
+  </section>
+  <fieldset id="sliders">
+    <legend>Controls</legend>
+    <div class="slider" id="revs-row"><label for="revs">Revs</label><input id="revs" type="range" min="800" max="6600" value="2000"><output id="v-revs"></output></div>
+    <div class="slider" id="speed-row" hidden><label for="speed">Speed</label><input id="speed" type="range" min="0" max="180" value="40"><output id="v-speed"></output></div>
+    <div class="slider"><label for="throttle">Throttle</label><input id="throttle" type="range" min="0" max="100" value="30"><output id="v-throttle"></output></div>
+    <div class="slider" id="brake-row" hidden><label for="brake">Brake (regen)</label><input id="brake" type="range" min="0" max="100" value="0"><output id="v-brake"></output></div>
+  </fieldset>
+  <section>
+    <div class="bar" style="justify-content: space-between"><span class="label">Now</span><output id="phase">Idle</output></div>
+    <div class="track"><div id="progress"></div></div>
+    <dl>
+      <div><dt>Revs</dt><dd id="r-revs">&ndash;</dd></div><div><dt>Gear</dt><dd id="r-gear">&ndash;</dd></div><div><dt>Speed</dt><dd id="r-speed">&ndash;</dd></div>
+      <div><dt>Motor</dt><dd id="r-torque">&ndash;</dd></div><div><dt>Level</dt><dd id="r-level">&ndash;</dd></div><div><dt>Cost of new</dt><dd id="share">&ndash;</dd></div>
+    </dl>
+    <p id="match">Start the sound to match the two in loudness.</p>
+    <p>Cost of new is the share of one processor core the simulation takes on this device. Near 100 % the sound breaks up.</p>
+  </section>
+</main>
+<footer>Built by TheBooleanJulian</footer>
+<script type="module" src="listen.js"></script>
+</body>
+</html>
