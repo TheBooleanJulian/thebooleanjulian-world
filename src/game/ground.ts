@@ -12,8 +12,21 @@ const SIZE = 1024, CELL = 512, MOVE = 140; // the cut-out map covers SIZE metres
 /** How far the water lies below its banks, in metres, and the most of its width that the near bank may hide. Without that limit a canal 10 m wide could not be seen at all from the road beside it. */
 export const DROP = 0.9, HIDE = 2.4;
 const WIDE = 512, SNAP = 64; // the land-cover map: 512 cells of 8 m around the player
-/** Grid lines, closer together near the player. All are whole steps of 16 m, so the shape stays still as the mesh moves on in steps of SNAP. */
-const LINES = (() => { const l = [0]; for (const [step, to] of [[16, 640], [64, 2560], [256, 7168]]) while (l[l.length - 1] < to) l.push(l[l.length - 1] + step); return [...l.slice(1).reverse().map(v => -v), ...l]; })();
+/** Grid lines, closer together near the player. All are steps of 8 m or more, so the shape stays still as the mesh moves on in steps of SNAP. */
+const LINES = (() => { const l = [0]; for (const [step, to] of [[8, 256], [16, 768], [64, 2560], [256, 7168]]) while (l[l.length - 1] < to) l.push(l[l.length - 1] + step); return [...l.slice(1).reverse().map(v => -v), ...l]; })();
+export const GRID = LINES;
+/** How far a ground cut reaches past the road edge, in metres: inside the outer face of the wall (0.28 m on streets, 0.35 m on expressways) so the ground tucks under it and meets the road without a gap. */
+export const CUT_MARGIN = 0.05;
+/** Whether the ground must be cut away over the road segment from i to i + 1: wherever the road lies below the grass and is not roofed. */
+export function cutAt(st: Strip, i: number): boolean { return Math.min(st.up[i], st.up[i + 1]) <= GRASS && !((st.flags[i] & FLAG.roof) && (st.flags[i + 1] & FLAG.roof)); }
+/** The ground cut under that segment, in world x and z. Its corners wind the same way whichever way the road runs, so overlapping cuts add up rather than cancel. */
+export function cutQuad(st: Strip, i: number): [number, number, number, number, number, number, number, number] {
+  const corner = (k: number, side: number): [number, number] => { const w = (st.half[k] + CUT_MARGIN) * side; return [st.x[k] - st.tz[k] * w, st.z[k] + st.tx[k] * w]; };
+  const p = [corner(i, -1), corner(i, 1), corner(i + 1, 1), corner(i + 1, -1)];
+  let area = 0; for (let k = 0; k < 4; k++) { const a = p[k], b = p[(k + 1) % 4]; area += a[0] * b[1] - b[0] * a[1]; }
+  if (area > 0) p.reverse();
+  return [...p[0], ...p[1], ...p[2], ...p[3]];
+}
 
 /** The land: grass, woods, sand, paving and water as the map has them, following the lie of the land, with slots cut out wherever an open road dips below it. */
 export class Ground implements Listener {
@@ -91,14 +104,16 @@ float water = 0.0;
     try { if (black()) { this.broken = true; this.dress(); is = 'plain'; if (black()) { const old = this.mesh.material as THREE.Material; this.mesh.material = new THREE.MeshLambertMaterial({ color: 0x5f7038, polygonOffset: true, polygonOffsetFactor: 2.5, polygonOffsetUnits: 4 }); old.dispose(); is = 'flat'; } } } finally { home?.add(this.mesh); renderer.toneMapping = tone; renderer.setRenderTarget(null); renderer.setClearColor(0x000000); to.dispose(); }
     return is;
   }
-  private dig(st: Strip) { for (let i = 0; i < st.n - 1; i++) { if (Math.min(st.up[i], st.up[i + 1]) > 0.95 || (st.flags[i] & FLAG.roof && st.flags[i + 1] & FLAG.roof)) continue; const k = `${Math.floor(st.x[i] / CELL)},${Math.floor(st.z[i] / CELL)}`; let c = this.cells.get(k); if (!c) this.cells.set(k, (c = [])); c.push([st, i]); } }
+  private dig(st: Strip) { for (let i = 0; i < st.n - 1; i++) { if (!cutAt(st, i)) continue; const k = `${Math.floor(st.x[i] / CELL)},${Math.floor(st.z[i] / CELL)}`; let c = this.cells.get(k); if (!c) this.cells.set(k, (c = [])); c.push([st, i]); } }
   add(s: Square) { for (const st of s.strips) this.dig(st); this.at.set(1e9, 1e9); }
   drop(s: Square) { const gone = new Set(s.strips); for (const [k, c] of this.cells) { const l = c.filter(e => !gone.has(e[0])); if (l.length < c.length) { if (l.length) this.cells.set(k, l); else this.cells.delete(k); } } }
   /** Raises the mesh to the land around (x, z). Far off it sinks a little, so it never covers a distant road. */
   private lay(x: number, z: number) {
     const n = LINES.length, p = this.mesh.geometry.attributes.position as THREE.BufferAttribute, q = this.mesh.geometry.attributes.normal as THREE.BufferAttribute, v = p.array as Float32Array, m = q.array as Float32Array;
     for (let j = 0, k = 0; j < n; j++) for (let i = 0; i < n; i++, k += 3) { const a = LINES[i], b = LINES[j]; v[k] = a; v[k + 1] = this.land.at(x + a, z + b) + GRASS - Math.min(1.6, Math.max(0, Math.hypot(a, b) - 500) * 0.002); v[k + 2] = b; }
-    for (let j = 0, k = 0; j < n; j++) for (let i = 0; i < n; i++, k += 3) { const l = i ? k - 3 : k, r = i < n - 1 ? k + 3 : k, u = j ? k - n * 3 : k, d = j < n - 1 ? k + n * 3 : k, sx = (v[r + 1] - v[l + 1]) / (v[r] - v[l]), sz = (v[d + 1] - v[u + 1]) / (v[d + 2] - v[u + 2]), h = Math.hypot(sx, sz, 1); m[k] = -sx / h; m[k + 1] = 1 / h; m[k + 2] = -sz / h; }
+    // Normals from the land a little either side of each point, so the shading stays smooth between grid lines too.
+    const H = 2;
+    for (let j = 0, k = 0; j < n; j++) for (let i = 0; i < n; i++, k += 3) { const a = x + LINES[i], b = z + LINES[j], sx = (this.land.at(a + H, b) - this.land.at(a - H, b)) / (2 * H), sz = (this.land.at(a, b + H) - this.land.at(a, b - H)) / (2 * H), h = Math.hypot(sx, sz, 1); m[k] = -sx / h; m[k + 1] = 1 / h; m[k + 2] = -sz / h; }
     p.needsUpdate = q.needsUpdate = true;
   }
   private paint(x: number, z: number) {
@@ -109,11 +124,10 @@ float water = 0.0;
     const sx = Math.round(x / SNAP) * SNAP, sz = Math.round(z / SNAP) * SNAP; if (this.laid.x !== sx || this.laid.y !== sz) { this.laid.set(sx, sz); this.mesh.position.set(sx, 0, sz); this.lay(sx, sz); }
     if (this.island && (this.seen !== this.island.version || Math.hypot(this.nearAt.x + (WIDE * COVER) / 2 - x, this.nearAt.y + (WIDE * COVER) / 2 - z) > 400)) { this.seen = this.island.version; this.paint(x, z); }
     if (Math.hypot(x - this.at.x, z - this.at.y) < MOVE) return;
-    this.at.set(Math.round(x), Math.round(z)); const g = this.g, ox = this.at.x - SIZE / 2, oz = this.at.y - SIZE / 2; g.fillStyle = '#000'; g.fillRect(0, 0, SIZE, SIZE); g.fillStyle = g.strokeStyle = '#fff'; g.lineWidth = 0.6; g.beginPath();
+    this.at.set(Math.round(x), Math.round(z)); const g = this.g, ox = this.at.x - SIZE / 2, oz = this.at.y - SIZE / 2; g.fillStyle = '#000'; g.fillRect(0, 0, SIZE, SIZE); g.fillStyle = '#fff'; g.beginPath();
     for (let cx = Math.floor(ox / CELL); cx <= Math.floor((ox + SIZE) / CELL); cx++) for (let cz = Math.floor(oz / CELL); cz <= Math.floor((oz + SIZE) / CELL); cz++) for (const [st, i] of this.cells.get(`${cx},${cz}`) ?? []) {
-      const p = (k: number, side: number) => { const w = (st.half[k] + 0.22) * side; return [st.x[k] - st.tz[k] * w - ox, st.z[k] + st.tx[k] * w - oz] as const; };
-      g.moveTo(...p(i, -1)); g.lineTo(...p(i, 1)); g.lineTo(...p(i + 1, 1)); g.lineTo(...p(i + 1, -1)); g.closePath();
+      const q = cutQuad(st, i); g.moveTo(q[0] - ox, q[1] - oz); g.lineTo(q[2] - ox, q[3] - oz); g.lineTo(q[4] - ox, q[5] - oz); g.lineTo(q[6] - ox, q[7] - oz); g.closePath();
     }
-    g.fill(); g.stroke(); this.map.needsUpdate = true;
+    g.fill(); this.map.needsUpdate = true;
   }
 }
