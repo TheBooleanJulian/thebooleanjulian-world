@@ -69,7 +69,7 @@ for (const id of Object.keys(SHELLS)) test(`a crash at one end of the ${id} leav
 
 for (const id of Object.keys(SHELLS)) test(`the ${id} body can be drawn as traffic, with four wheels that turn and lamps at both ends`, () => {
   const { shape, roof } = shellShape(shell(id)), d = DESIGNS.find(d => d.id === id)!.body as { L: number; H: number; wb: number; r: number }, tris = [shape.paint, shape.trim, shape.tail, shape.head].reduce((n, g) => n + g.attributes.position.count / 3, 0);
-  assert.ok(tris > 700 && tris < 3000, `${tris} triangles`); shape.paint.computeBoundingBox(); assert.ok(Math.abs(shape.paint.boundingBox!.max.z - d.L / 2) < 0.12 && shape.paint.boundingBox!.min.y > 0.05);
+  assert.ok(tris > 700 && tris < 3000, `${tris} triangles`); shape.paint.computeBoundingBox(); assert.ok(Math.abs(shape.paint.boundingBox!.max.z - d.L / 2) < 0.18 /* the axles are centred, not the body: a pickup hangs out further behind */ && shape.paint.boundingBox!.min.y > 0.05);
   const hubs = new Set<string>(), h = shape.trim.attributes.hub; for (let i = 0; i < h.count; i++) if (h.getX(i) > 0) { assert.ok(Math.abs(h.getX(i) - d.r) < 0.02 && Math.abs(Math.abs(h.getY(i)) - d.wb / 2) < 0.03, `axle at ${h.getX(i)}, ${h.getY(i)}`); hubs.add(h.getY(i).toFixed(1)); } assert.equal(hubs.size, 2);
   for (const [g, end] of [[shape.head, -1], [shape.tail, 1]] as const) { g.computeBoundingBox(); assert.ok(g.boundingBox!.getCenter(new THREE.Vector3()).z * end > d.wb / 2); } assert.ok(shape.plate); assert.ok(roof[1] > d.H - 0.09 && roof[1] < d.H + 0.02, `roof at ${roof}`);
 });

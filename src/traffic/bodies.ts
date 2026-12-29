@@ -389,7 +389,7 @@ export function slab(profile: [number, number][], width: number, round: number, 
 function flip(g: G): G { const p = g.attributes.position.array as Float32Array; for (let i = 0; i < p.length; i += 9) for (let k = 0; k < 3; k++) { const t = p[i + 3 + k]; p[i + 3 + k] = p[i + 6 + k]; p[i + 6 + k] = t; } g.computeVertexNormals(); return g; }
 
 /** An advertisement panel on each side, four times as long as it is high, `x0` out from the middle at its foot and `x1` at its head. */
-function advert(z: number, long: number, y: number, x0: number, x1: number): G {
+export function advert(z: number, long: number, y: number, x0: number, x1: number): G {
   const h = long / 8, v: number[] = [], uv: number[] = []; for (const s of [-1, 1]) { const q = (u: number, up: number): [P, [number, number]] => [[s * (up ? x1 : x0), y + (up ? h : -h), z + -s * (u - 0.5) * long], [u, up]]; for (const [u, w] of [[0, 0], [1, 0], [1, 1], [0, 0], [1, 1], [0, 1]]) { const [p, t] = q(u, w); v.push(...p); uv.push(...t); } }
   const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(v, 3)); g.setAttribute('uv', new THREE.Float32BufferAttribute(uv, 2)); g.computeVertexNormals(); return g;
 }

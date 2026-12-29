@@ -33,7 +33,7 @@ export const DESIGNS: Design[] = [
   ...SPORTS,
   // ---------- Saloons and hatchbacks ----------
   // Toyota Corolla Altis (E210)
-  { id: 'aldis', name: 'Doyoda Aldis', group: 'saloon', power: 'hybrid', weight: 1.6, body: { type: 'car', L: 4.63, W: 1.78, H: 1.435, wb: 2.7, fo: 0.92, r: 0.315,
+  { id: 'aldis', name: 'Doyoda Aldis', group: 'saloon', power: 'hybrid', weight: 1.05, body: { type: 'car', L: 4.63, W: 1.78, H: 1.435, wb: 2.7, fo: 0.92, r: 0.315,
     top: [[0, 0.6], [0.02, 0.68], [0.06, 0.74], [0.18, 0.84], [0.3, 0.95], [0.55, 0.98], [0.78, 1.0], [0.86, 1.03], [0.95, 1.02], [0.985, 0.97], [1, 0.95]],
     roof: [[0.3, 0], [0.37, 1.2], [0.45, 1.4], [0.56, 1.435], [0.67, 1.41], [0.75, 1.26], [0.82, 0]], s: 0.45, e: 0.7, windows: [[0.37, 0.535], [0.55, 0.74]],
     front: [P(0.42, 0.85, 0.68, 0.75, 'head'), M(0.42, 0.72, 0.745, 'chrome'), M(0.4, 0.66, 0.71, 'black'), M(0.56, 0.33, 0.56, 'black'), M(0.44, 0.27, 0.33, 'black'), P(0.6, 0.8, 0.36, 0.5, 'black'), M(0.26, 0.43, 0.54, 'plate', 0.02)],
@@ -231,10 +231,10 @@ export const DESIGNS: Design[] = [
     rear: [P(0.8, 0.94, 0.5, 0.96, 'tail'), M(0.26, 0.62, 0.74, 'plate'), M(0.85, 0.32, 0.44, 'black')] } },
 
   // ---------- Vans and pick-ups ----------
-  // Toyota Hiace (H200 panel van)
-  { id: 'hyace', name: 'Doyoda Hyace', group: 'van', power: 'diesel', weight: 1.4, tints: WHITES, body: { type: 'car', L: 4.695, W: 1.695, H: 1.98, wb: 2.57, fo: 0.95, r: 0.31, low: 0.28, plan: BOX, tumble: 0.08, slide: true, rim: 'white',
+  // Toyota Hiace (H200, the long van with the high roof)
+  { id: 'hyace', name: 'Doyoda Hyace', group: 'van', power: 'diesel', weight: 0.7, tints: WHITES, body: { type: 'car', L: 5.38, W: 1.88, H: 2.285, wb: 3.11, fo: 1.2, r: 0.38, low: 0.28, plan: BOX, tumble: 0.08, slide: true, rim: 'white',
     top: [[0, 0.66], [0.02, 0.76], [0.05, 0.86], [0.09, 0.98], [0.12, 1.04], [0.5, 1.06], [0.9, 1.08], [1, 1.06]],
-    roof: [[0.11, 0], [0.18, 1.5], [0.24, 1.92], [0.3, 1.98], [0.97, 1.98], [0.99, 1.9], [1, 0]], s: 0.26, e: 0.985, windows: [[0.17, 0.29]],
+    roof: [[0.11, 0], [0.18, 1.73], [0.24, 2.22], [0.3, 2.285], [0.97, 2.285], [0.99, 2.19], [1, 0]], s: 0.26, e: 0.985, windows: [[0.17, 0.29]],
     front: [P(0.5, 0.82, 0.78, 0.92, 'head'), M(0.5, 0.78, 0.9, 'black'), M(0.5, 0.84, 0.86, 'grey', 0.02), M(0.8, 0.36, 0.56, 'grey'), M(0.24, 0.4, 0.5, 'plate', 0.03)],
     rear: [P(0.7, 0.82, 0.5, 0.9, 'tail'), M(0.26, 0.6, 0.72, 'plate'), M(0.84, 0.3, 0.42, 'grey')] } },
   // Nissan NV350 Urvan / Caravan
@@ -256,7 +256,7 @@ export const DESIGNS: Design[] = [
     front: [P(0.5, 0.8, 0.76, 0.92, 'head'), M(0.5, 0.78, 0.9, 'black'), M(0.7, 0.36, 0.54, 'black'), M(0.24, 0.4, 0.5, 'plate', 0.03)],
     rear: [P(0.66, 0.8, 0.5, 0.9, 'tail'), M(0.26, 0.56, 0.68, 'plate'), M(0.8, 0.3, 0.42, 'black')] } },
   // Toyota Hilux (double cab)
-  { id: 'hylux', name: 'Doyoda Hylux', group: 'van', power: 'diesel', weight: 0.12, body: { type: 'car', L: 5.33, W: 1.855, H: 1.815, wb: 3.085, fo: 0.95, r: 0.38, low: 0.42, bed: 0.625,
+  { id: 'hylux', name: 'Doyoda Hylux', group: 'van', power: 'diesel', weight: 0.12, body: { type: 'car', L: 5.325, W: 1.855, H: 1.815, wb: 3.085, fo: 0.96, r: 0.385, low: 0.42, bed: 0.625,
     top: [[0, 0.86], [0.02, 0.96], [0.06, 1.04], [0.18, 1.1], [0.28, 1.18], [0.55, 1.2], [0.62, 1.21], [0.64, 1.22], [1, 1.22]],
     roof: [[0.27, 0], [0.34, 1.45], [0.4, 1.78], [0.47, 1.815], [0.6, 1.81], [0.62, 1.75], [0.625, 0]], s: 0.41, e: 0.61, windows: [[0.35, 0.46], [0.475, 0.6]],
     front: [M(0.5, 0.6, 0.98, 'black'), M(0.52, 0.96, 0.99, 'chrome'), P(0.5, 0.9, 0.92, 1.02, 'head'), M(0.85, 0.42, 0.6, 'dark'), M(0.24, 0.5, 0.6, 'plate', 0.03)],
@@ -473,6 +473,9 @@ const like = (id: string, over: Partial<Design> & { id: string; name: string }, 
 };
 DESIGNS.push(
   like('konna', { id: 'konna_ev', name: 'Hyunday Konna Electric', power: 'ev', weight: 0.2 }, { L: 4.35, W: 1.825, H: 1.585, wb: 2.66, fo: 0.88, r: 0.343 }),
+  // Two generations of one model share its weight as the fleet workbook shares it out
+  like('aldis', { id: 'aldis170', name: 'Doyoda Aldis Mk11', power: 'petrol', weight: 0.55 }, { L: 4.62, W: 1.775, H: 1.46, wb: 2.7, fo: 0.88, r: 0.32 }),
+  like('hyace', { id: 'hyace300', name: 'Doyoda Hyace Mk6', weight: 0.7 }, { L: 5.265, W: 1.95, H: 1.99, wb: 3.21, fo: 0.87, r: 0.355 }),
   // Met only as taxis: a weight of 0 keeps them out of the other traffic
   like('pryus', { id: 'pryus50', name: 'Doyoda Pryus Mk4' }, { L: 4.54, W: 1.76, H: 1.47, wb: 2.7, fo: 0.95, r: 0.325 }),
   like('pryus', { id: 'ioneq', name: 'Hyunday Ioneq' }, { L: 4.47, W: 1.82, H: 1.45, wb: 2.7, fo: 0.88, r: 0.318 }),
