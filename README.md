@@ -57,6 +57,8 @@ Run `build:parts` after every `build:map` too: it adds the finer buildings. Mapp
 
 Run `build:parking` after every `build:junctions`: it writes `public/map/parking.json`, the roadside lots, about 10,600 on 1,000 streets. Some 9,600 are public lots where they really are, from URA's outlines of 25 December 2026; the rest fill streets that OpenStreetMap says have parking and URA's file does not. To renew them, put URA's [parking lot outlines](https://data.gov.sg/datasets/d_d959102fa76d58f2de276bfbb7e8f68e/view) at `data/source/ura-parking.geojson` and run it again. Lots in URA's off-street carparks are left out for now. A lot is left out where the game's street has no room for it. `src/game/parking.ts` holds the measurements and `src/traffic/parked.ts` the cars; the same lot always holds the same car, for everyone online.
 
+Run `build:stops` last of all, after `build:parking`: it writes `public/map/stops.json`, where each bus stop stands. A stop goes behind the kerb of its street with its pole where the map has it, and moves up to 12 m along when that spot is taken: it keeps off every carriageway, junction and parking lot, stays out from under low flyovers, and avoids buildings, crossings, traffic lights and other stops. It leans with the road's slope. 45% are the older curved shelter and the rest the modern flat one, the same for a stop every time; where neither fits it gets a single bay, and where that doesn't fit either only the pole (17 of 4,832, mostly where a building stands at the kerb). A quarter of the full shelters have an arrival display. `tools/stops.ts` holds the rules, `src/game/stops.ts` the sizes, `src/game/busstops.ts` draws them (in full within 150 m, as plain boxes to 900 m), `src/game/stopboards.ts` writes the real name, code and services on the boards of the three nearest within 60 m (the arrival minutes are made up), and the models come from `models/bus_stop`.
+
 Run `build:decks` after every `build:map`: it works out the footbridges again from the same map data, putting each one over or under a road as the map's layer numbers say, and level where it crosses only water.
 
 Run `build:network` before every `build:map`, because the second one edits the first one's file. The three source files are too big for the
@@ -99,7 +101,8 @@ as long as the game is public; the game's credits link to them. **Keep our own c
 | `src/ui/` | The minimap, the full map and the warning lamps |
 | `tools/`, `data/roads/` | The map pipeline and its data (including URA's parking lots, see `data/roads/LICENSE.md`) |
 | `public/map/`, `public/roads/` | The built map that games load |
-| `public/models/*.glb` | The low-poly Doyoda Aldis and Kross, built by `models/` in Straits Run and listed in `SHELLS`. `loadShell(id)` fetches one and `CarModel.wear()` puts it on; a game that does neither keeps the body built in code. `taxi_sign.glb` is the roof sign every taxi wears, on any body (`src/vehicle/sign.ts`) |
+| `models/` | Blender sources of the street furniture, outside the published package: the bus stops |
+| `public/models/*.glb` | The low-poly Doyoda Aldis and Kross, built by `models/` in Straits Run and listed in `SHELLS`. `loadShell(id)` fetches one and `CarModel.wear()` puts it on; a game that does neither keeps the body built in code. `taxi_sign.glb` is the roof sign every taxi wears, on any body (`src/vehicle/sign.ts`). `bus_stop.glb` holds the bus stops |
 
 ## License
 
