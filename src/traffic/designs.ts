@@ -187,7 +187,7 @@ export const DESIGNS: Design[] = [
     front: [M(0.6, 0.36, 0.92, 'chrome', 0.02), M(0.55, 0.4, 0.88, 'black', 0.025), M(0.55, 0.5, 0.52, 'chrome', 0.03), M(0.55, 0.62, 0.64, 'chrome', 0.03), M(0.55, 0.74, 0.76, 'chrome', 0.03), P(0.62, 0.9, 0.86, 0.96, 'head'), M(0.26, 0.44, 0.54, 'plate', 0.035)],
     rear: [P(0.62, 0.9, 0.7, 1.08, 'tail'), M(0.62, 1.0, 1.03, 'chrome'), M(0.26, 0.66, 0.78, 'plate'), M(0.85, 0.32, 0.46, 'black')] } },
   // Toyota Noah (R80)
-  { id: 'nowa', name: 'Doyoda Nowa', group: 'mpv', power: 'petrol', weight: 0.6, body: { type: 'car', L: 4.695, W: 1.695, H: 1.825, wb: 2.85, fo: 0.9, r: 0.32, low: 0.28, slide: true, plan: SQUARE,
+  { id: 'nowa', name: 'Doyoda Nowa', group: 'mpv', power: 'petrol', weight: 0.6, body: { type: 'car', L: 4.695, W: 1.695, H: 1.825, wb: 2.85, fo: 0.9, r: 0.325, low: 0.28, slide: true, plan: SQUARE,
     top: [[0, 0.68], [0.02, 0.78], [0.06, 0.88], [0.13, 0.98], [0.19, 1.04], [0.55, 1.06], [0.85, 1.08], [0.96, 1.08], [1, 1.05]],
     roof: [[0.18, 0], [0.26, 1.36], [0.35, 1.76], [0.44, 1.825], [0.9, 1.82], [0.96, 1.76], [0.99, 0]], s: 0.37, e: 0.94, windows: [[0.25, 0.31], [0.325, 0.49], [0.505, 0.77], [0.785, 0.93]],
     front: [M(0.6, 0.7, 0.88, 'chrome', 0.02), M(0.56, 0.72, 0.86, 'black', 0.025), P(0.6, 0.84, 0.8, 0.92, 'head'), M(0.5, 0.36, 0.56, 'black'), M(0.24, 0.5, 0.6, 'plate', 0.03)],
@@ -479,6 +479,8 @@ DESIGNS.push(
   like('wysh', { id: 'esix', name: 'BYT E-Six', power: 'ev' }, { L: 4.56, W: 1.82, H: 1.63, wb: 2.83, fo: 0.88, r: 0.345 }),
   like('kamry', { id: 'latytude', name: 'Renolt Latytude', power: 'petrol' }, { L: 4.89, W: 1.83, H: 1.49, wb: 2.76, fo: 1.02, r: 0.335 }),
   like('wysh', { id: 'ng5', name: 'NG 5', power: 'ev' }, { L: 4.544, W: 1.818, H: 1.513, wb: 2.659, fo: 0.92, r: 0.33 }),
+  like('alfard', { id: 'vellfyre', name: 'Doyoda Vellfyre', power: 'hybrid' }, { L: 4.935, W: 1.85, H: 1.895, wb: 3.0, fo: 0.95, r: 0.35 }),
+  like('alfard', { id: 'vyano', name: 'Merzedes-Bens Vyano', power: 'diesel' }, { L: 5.008, W: 1.901, H: 1.89, wb: 3.2, fo: 0.9, r: 0.34 }),
   like('cklass', { id: 'eklass', name: 'Merzedes-Bens E-Klass', power: 'diesel' }, { L: 4.868, W: 1.854, H: 1.474, wb: 2.874, fo: 0.84, r: 0.335 }),
 );
 
@@ -488,7 +490,7 @@ const BLUE = 0x1f5fbf, YELLOW = 0xf2c200, RED = 0xb3222a, LIME = 0x9ac93a, COPPE
 const cab = (id: string, ...fleets: [hex: number, weight: number][]) => ({ id, weight: fleets.reduce((a, [, w]) => a + w, 0), colours: fleets.map(([hex, weight]) => ({ hex, weight })) });
 export const TAXI_MODELS = [
   cab('pryus50', [BLUE, 0.141], [LIME, 0.072], [RED, 0.058]), cab('ioneq', [BLUE, 0.165]), cab('esix', [BLUE, 0.094], [YELLOW, 0.037]), cab('pryus', [YELLOW, 0.088]),
-  cab('konna', [BLUE, 0.035], [DEEP_GREEN, 0.025]), cab('konna_ev', [BLUE, 0.035], [DEEP_GREEN, 0.025]), cab('latytude', [RED, 0.058]), cab('eklass', [RED, 0.029]), cab('ng5', [LIME, 0.029]), cab('aldis', [LIME, 0.043]), cab('kamry', [COPPER, 0.018]),
+  cab('konna', [BLUE, 0.035], [DEEP_GREEN, 0.025]), cab('konna_ev', [BLUE, 0.035], [DEEP_GREEN, 0.025]), cab('latytude', [RED, 0.058]), cab('eklass', [RED, 0.029]), cab('ng5', [LIME, 0.029]), cab('vyano', [YELLOW, 0.022]), cab('vellfyre', [COPPER, 0.013]), cab('nowa', [COPPER, 0.013]), cab('aldis', [LIME, 0.043]), cab('kamry', [COPPER, 0.018]),
 ];
 /** The colour of a taxi of this model, from its own tint, so that everyone sees it in the same one. */
 export const taxiPaint = (id: string, tint: number): number => weighted(TAXI_MODELS.find(m => m.id === id)!.colours, (tint * 7919) % 1).hex;

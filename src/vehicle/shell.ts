@@ -24,6 +24,9 @@ export const SHELLS: Record<string, Fit> = {
   esix: { url: '/models/esix.glb', front: [0.79, 0.81], rear: [0.74, 1.0], white: [0.74, 0.87], lamps: 0.14, fold: 0.78 },
   eklass: { url: '/models/eklass.glb', front: [0.8, 0.75], rear: [0.76, 0.905], white: [0.72, 0.788], lamps: 0.055, fold: 0.74 },
   ng5: { url: '/models/ng5.glb', front: [0.79, 0.77], rear: [0.76, 0.93], white: [0.59, 0.88], lamps: 0.1, fold: 0.72 },
+  nowa: { url: '/models/nowa.glb', front: [0.66, 0.9], rear: [0.73, 1.3], white: [0.72, 1.06], lamps: 0.235, fold: 0.92 },
+  vellfyre: { url: '/models/vellfyre.glb', front: [0.8, 1.04], rear: [0.81, 1.23], white: [0.55, 1.1], lamps: 0.345, fold: 0.99 },
+  vyano: { url: '/models/vyano.glb', front: [0.72, 0.83], rear: [0.83, 1.15], white: [0.84, 0.98], lamps: 0.165, fold: 0.88 },
   latytude: { url: '/models/latytude.glb', front: [0.8, 0.75], rear: [0.76, 0.945], white: [0.75, 0.888], lamps: 0.075, fold: 0.74 },
 };
 
