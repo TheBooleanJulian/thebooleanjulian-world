@@ -201,7 +201,7 @@ export class Fleet {
       // Traffic nods too: a little nose-down under braking, nose-up pulling away. Slowly for heavy vehicles.
       { const to = a.loose ? 0 : Math.max(-0.016, Math.min(0.011, (a.braking ? Math.min(a.accel, -1.5) : a.accel) * 0.0045)), was = a.nod ?? 0; a.nod = was + (to - was) * (a.kind.slow ? 0.05 : 0.1); }
       e.set(a.pitch + a.nod!, a.yaw, a.roll); q.setFromEuler(e); const x = a.x - a.vx * back, z = a.z - a.vz * back, fx = -Math.sin(a.yaw), fz = -Math.cos(a.yaw);
-      m.compose(v.set(x, a.y, z), q, one); for (const g of o.meshes) g.setMatrixAt(n, m);
+      const sq = a.squash ?? 1; m.compose(v.set(x, a.y, z), q, sq === 1 ? one : s.set(1 / Math.sqrt(sq), sq, 1 / Math.sqrt(sq))); for (const g of o.meshes) g.setMatrixAt(n, m);
       // The model was picked from the first digits of tint; the paint comes from later ones, so the two do not go together.
       o.paint.setColorAt(n, this.paintOf(a, c)); (o.paint.geometry.attributes.coat as THREE.InstancedBufferAttribute).setX(n, a.finish ?? 0);
       const dn = a.dents; o.dent.setXYZW(n, dn?.front ?? 0, dn?.rear ?? 0, dn?.frontLean ?? 0, dn?.rearLean ?? 0); o.flank.setXYZW(n, dn?.left ?? 0, dn?.leftAt ?? 0, dn?.right ?? 0, dn?.rightAt ?? 0); o.size.setXY(n, a.length / 2, a.width / 2); { const top = dn && (dn.frontOff || dn.rearOff) ? bumperTops(a.model) : null; o.lost.setXY(n, top && dn!.frontOff ? top[0] : 0, top && dn!.rearOff ? top[1] : 0); } const rolled = (a.rolled ?? 0) - a.speed * back; o.spin.setX(n, -(rolled / a.model.body.r) % (16 * Math.PI)); // whole turns of both the wheels and the pedals
