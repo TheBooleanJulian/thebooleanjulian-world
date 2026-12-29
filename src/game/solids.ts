@@ -6,7 +6,7 @@ import { GROUP } from '../roads/collision.ts';
 /** An upright post: foot at y, `tall` metres high. With `long`, a block instead: r deep and long wide, turned by yaw. */
 export interface Post { x: number; y: number; z: number; r: number; tall: number; long?: number; yaw?: number }
 /** A shape of its own, such as a footbridge with its stairs: corner points and triangles. */
-export interface Shape { x: number; z: number; /** Where its points are measured from. */ ox: number; oz: number; reach: number; v: Float32Array; i: Uint32Array }
+export interface Shape { /** To drive on, rather than a wall. */ floor?: boolean; x: number; z: number; /** Where its points are measured from. */ ox: number; oz: number; reach: number; v: Float32Array; i: Uint32Array }
 const CELL = 40, REACH = 70;
 
 export class Solids {
@@ -27,6 +27,6 @@ export class Solids {
     for (const k of [...this.live.keys()]) { const [a, b] = k.split(',').map(Number); if (Math.max(Math.abs(a - cx), Math.abs(b - cz)) > n + 1) this.free(k); }
     for (let a = cx - n; a <= cx + n; a++) for (let b = cz - n; b <= cz + n; b++) { const k = `${a},${b}`, c = this.posts.get(k); if (!c || this.live.has(k)) continue; const body = this.physics.createRigidBody(R.RigidBodyDesc.fixed().setTranslation(a * CELL, 0, b * CELL)); this.live.set(k, body);
       for (const list of c.values()) for (const p of list) { const d = p.long ? R.ColliderDesc.cuboid(p.long / 2, p.tall / 2, p.r) : R.ColliderDesc.cylinder(p.tall / 2, p.r); d.setTranslation(p.x - a * CELL, p.y + p.tall / 2, p.z - b * CELL); if (p.yaw) d.setRotation({ x: 0, y: Math.sin(p.yaw / 2), z: 0, w: Math.cos(p.yaw / 2) }); this.physics.createCollider(d.setCollisionGroups(GROUP.wall).setFriction(0.4), body); } }
-    for (const l of this.shapes.values()) for (const s of l) { const near = Math.hypot(s.x - x, s.z - z) < s.reach + REACH + CELL; if (!near) this.let(s); else if (!this.bodies.has(s)) { const body = this.physics.createRigidBody(R.RigidBodyDesc.fixed().setTranslation(s.ox, 0, s.oz)); this.bodies.set(s, body); this.physics.createCollider(R.ColliderDesc.trimesh(s.v, s.i).setCollisionGroups(GROUP.wall).setFriction(0.3), body); } }
+    for (const l of this.shapes.values()) for (const s of l) { const near = Math.hypot(s.x - x, s.z - z) < s.reach + REACH + CELL; if (!near) this.let(s); else if (!this.bodies.has(s)) { const body = this.physics.createRigidBody(R.RigidBodyDesc.fixed().setTranslation(s.ox, 0, s.oz)); this.bodies.set(s, body); this.physics.createCollider(R.ColliderDesc.trimesh(s.v, s.i).setCollisionGroups(s.floor ? GROUP.floor : GROUP.wall).setFriction(0.3), body); } }
   }
 }
