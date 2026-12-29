@@ -71,7 +71,7 @@ export class BusStops {
     list.forEach((x, i) => m!.setMatrixAt(i, x)); m.count = list.length; m.visible = list.length > 0; m.instanceMatrix.needsUpdate = true;
   }
   update(x: number, z: number, draw: number) {
-    if (!this.live.size && !this.dirty) return; if (!this.shapes) { if (!this.asked && this.live.size) { this.asked = true; loadStops().then(s => this.wear(s), e => console.warn('The bus stops did not load', e)); } return; }
+    if (!this.live.size && !this.dirty) return; if (!this.shapes) { if (!this.asked && this.live.size) { this.asked = true; loadStops().then(s => this.wear(s), e => { console.warn('The bus stops did not load; trying again', e); setTimeout(() => { this.asked = false; }, 5000); }); } return; }
     if (!this.dirty && draw === this.reach && Math.hypot(x - this.ax, z - this.az) < MOVE) return; this.dirty = false; this.ax = x; this.az = z; this.reach = draw; this.group.position.set(x, 0, z);
     const near: Record<string, THREE.Matrix4[]> = {}, far: Record<string, THREE.Matrix4[]> = {}, screens: THREE.Matrix4[] = [], most = Math.min(draw, FAR); for (const k of KEYS) { near[k] = []; far[k] = []; } this.shown.near = this.shown.far = 0;
     for (const l of this.live.values()) for (const o of l) { const p = o.at!, d = Math.hypot(p.x - x, p.z - z); if (d > most) continue; if (d < NEAR) { near[p.kind].push(standing(p, x, z)); this.shown.near++; if (p.display) screens.push(standing(p, x, z, ...DISPLAY[p.kind]!)); } else { far[p.kind].push(standing(p, x, z)); this.shown.far++; } }
