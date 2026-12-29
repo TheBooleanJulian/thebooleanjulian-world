@@ -6,6 +6,7 @@ import { FLAT, type Land } from '../roads/land.ts';
 import { KIND, type Building } from './cityfile.ts';
 import type { Listener, Square } from './island.ts';
 import { ROOF, roofOver, wallTops } from './shapes.ts';
+import { standing } from './standing.ts';
 
 const CELL = 250;
 /** A piece that starts higher than this is out of the way of cars and trees. */
@@ -89,7 +90,7 @@ export class Buildings implements Listener {
   private build(key: string): THREE.Mesh | null {
     const list = this.cells.get(key); if (!list) return null; const [cx, cz] = key.split(',').map(Number), ox = cx * CELL, oz = cz * CELL, pos: number[] = [], nor: number[] = [], col: number[] = [], wall: number[] = [], site: number[] = [], idx: number[] = [];
     const paint = new THREE.Color(), rgb = (hex: number | undefined, usual: number[]) => hex === undefined ? usual : (paint.setHex(hex), [paint.r, paint.g, paint.b]), flat = (r: number[]) => THREE.ShapeUtils.triangulateShape(Array.from({ length: r.length / 2 }, (_, i) => new THREE.Vector2(r[i * 2], r[i * 2 + 1])), []);
-    for (const b of list) { const r = b.ring, n = r.length / 2, seed = hash(r[0], r[1]), base = b.kind === KIND.canopy ? b.height - 0.5 : b.base ?? 0, heights = [0, n >> 2, n >> 1, (3 * n) >> 2].map(q => this.land.at(r[q * 2], r[q * 2 + 1])), lie = heights.reduce((p, q) => p + q, 0) / 4 + 0.9, foot = base > 0 ? base + lie : Math.min(...heights) - 0.5, crest = b.roof?.height ?? 0, roof = lie + b.height - crest, shade = b.paint === undefined ? 0.9 + seed * 0.16 : 1, w = rgb(b.paint, WALLS[b.kind]), f = rgb(b.top, ROOFS[b.kind]), wheel = (b.roof?.shape ?? 0) >= ROOF.wheel && b.roof?.shape !== ROOF.shell;
+    for (const b of list) { const r = b.ring, n = r.length / 2, seed = hash(r[0], r[1]), { base, lie, foot } = standing(b, this.land), crest = b.roof?.height ?? 0, roof = lie + b.height - crest, shade = b.paint === undefined ? 0.9 + seed * 0.16 : 1, w = rgb(b.paint, WALLS[b.kind]), f = rgb(b.top, ROOFS[b.kind]), wheel = (b.roof?.shape ?? 0) >= ROOF.wheel && b.roof?.shape !== ROOF.shell;
       const top = b.roof ? wallTops(r, b.roof) : { ring: r, up: null }, m = wheel ? 0 : top.ring.length / 2, R = top.ring;
       for (let i = 0; i < m; i++) { const j = (i + 1) % m, ax = R[i * 2], az = R[i * 2 + 1], bx = R[j * 2], bz = R[j * 2 + 1], d = Math.hypot(bx - ax, bz - az), ya = roof + (top.up?.[i] ?? 0), yb = roof + (top.up?.[j] ?? 0); if (d < 0.05 || Math.max(ya, yb) - foot < 0.05) continue; const nx = (bz - az) / d, nz = -(bx - ax) / d, k = pos.length / 3;
         pos.push(ax - ox, foot, az - oz, bx - ox, foot, bz - oz, bx - ox, yb, bz - oz, ax - ox, ya, az - oz); for (let q = 0; q < 4; q++) { nor.push(nx, 0, nz); col.push(w[0] * shade, w[1] * shade, w[2] * shade); site.push(seed, b.height - crest, b.kind); }

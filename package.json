@@ -41,7 +41,9 @@
     "build:parts": "node --experimental-strip-types --no-warnings --max-old-space-size=6000 tools/build-parts.ts",
     "build:cameras": "node --experimental-strip-types tools/build-cameras.ts",
     "check:roads": "node --experimental-strip-types --no-warnings tools/check-roads.ts",
-    "build:parking": "node --experimental-strip-types --no-warnings --max-old-space-size=6000 tools/build-parking.ts"
+    "check:floating": "node --experimental-strip-types --no-warnings --max-old-space-size=6000 tools/check-floating.ts",
+    "build:parking": "node --experimental-strip-types --no-warnings --max-old-space-size=6000 tools/build-parking.ts",
+    "build:stops": "node --experimental-strip-types --no-warnings --max-old-space-size=6000 tools/build-stops.ts"
   },
   "peerDependencies": {
     "three": "^0.188.0",

@@ -1,6 +1,7 @@
 // The real map in squares of 2 km: streets, buildings, water and land, traffic lights, bus stops and viaducts. tools/build-map.ts writes the files and the game
 // reads the few round the car. Everything is whole numbers, each stored as the difference from the one before in as few bytes as it needs, then zipped.
 import type { Building } from './cityfile.ts';
+import type { Sited } from './stops.ts';
 
 export const SQUARE = 2000, COVER = 8, ACROSS = SQUARE / COVER;
 /** One street between two junctions. pts: x, z (metres), h (metres above the lie of the land; an ordinary street is 1.2), lanes along the line and against it,
@@ -12,7 +13,7 @@ export interface Street { id: number; name: string; rank: number; link: boolean;
 export interface Box { x: number; z: number; ring: [x: number, z: number, h: number][]; hatch: boolean; yaw: number }
 /** yaw: the way the traffic it stops is heading. group: lights with the same number work together; axis: 0 or 1, which of its two turns this one has. */
 export interface Signal { x: number; z: number; yaw: number; group: number; axis: number; /** How far its arm reaches over the road, in metres; 0: a plain post. */ arm?: number }
-export interface Stop { x: number; z: number; name: string; code: string }
+export interface Stop { x: number; z: number; name: string; code: string; /** Where it stands beside the road, once the game has looked it up. */ at?: Sited }
 /** A footbridge or railway viaduct: scenery. */
 export interface Deck { rail: boolean; wide: number; pts: [x: number, z: number, h: number][] }
 /** cover: what the land is, a cell of 8 m at a time: see LAND. */

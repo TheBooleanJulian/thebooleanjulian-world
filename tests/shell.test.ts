@@ -7,7 +7,7 @@ import { PANEL_OFF, WHEEL_OFF } from '../src/vehicle/damage.ts';
 import { SHELLS } from '../src/vehicle/shell.ts';
 import { signShape } from '../src/vehicle/sign.ts';
 import { TUNER } from '../src/vehicle/spec.ts';
-import { DESIGNS } from '../src/traffic/designs.ts';
+import { DESIGNS, TAXI_MODELS, taxiPaint } from '../src/traffic/designs.ts';
 const { shellShape } = await import('../src/traffic/shells.ts'); const { Fleet } = await import('../src/traffic/fleet.ts');
 
 /** The shapes and names in the .glb, without its pictures, which Node can't open. */
@@ -59,9 +59,17 @@ for (const id of Object.keys(SHELLS)) test(`the ${id} body is the size of its de
   for (let k = 0; k < 4; k++) car.dent({ x: 0, y: 0.1, z: b.min.z + 0.05 }, { x: 0, y: 0, z: 1 }, 0.1); car.repair(); assert.ok(Math.abs(span(car).min.z - b.min.z) < 1e-4, 'repaired'); assert.equal(seen(car), shut);
 });
 
+for (const id of Object.keys(SHELLS)) test(`a crash at one end of the ${id} leaves the other end as it was`, () => {
+  const { L, W, H, wb, r } = DESIGNS.find(d => d.id === id)!.body as { L: number; W: number; H: number; wb: number; r: number }, spec = { ...TUNER, wheelbase: wb, wheelRadius: r, body: { width: W, height: H, length: L } };
+  for (const end of [-1, 1]) { const car = new CarModel(spec); car.wear(shell(id), SHELLS[id]); car.group.updateMatrixWorld(true);
+    const far = car.group.children.filter(o => (o as InstanceType<typeof THREE.Mesh>).isMesh).map(o => ({ o, was: new THREE.Box3().setFromObject(o, true) })).filter(q => (end < 0 ? q.was.min.z > 1.5 : q.was.max.z < -1.5)); assert.ok(far.length > 2);
+    for (let k = 0; k < 4; k++) car.dent({ x: 0, y: 0.1, z: end * (L / 2 - 0.05) }, { x: 0, y: 0, z: -end }, 0.1); car.group.updateMatrixWorld(true);
+    for (const { o, was } of far) { const now = new THREE.Box3().setFromObject(o, true), m = (o as any).material; assert.ok(now.min.distanceTo(was.min) < 0.01 && now.max.distanceTo(was.max) < 0.01, `${m.name || 'a piece'} moved from ${was.min.z.toFixed(2)} to ${now.min.z.toFixed(2)}`); } }
+});
+
 for (const id of Object.keys(SHELLS)) test(`the ${id} body can be drawn as traffic, with four wheels that turn and lamps at both ends`, () => {
   const { shape, roof } = shellShape(shell(id)), d = DESIGNS.find(d => d.id === id)!.body as { L: number; H: number; wb: number; r: number }, tris = [shape.paint, shape.trim, shape.tail, shape.head].reduce((n, g) => n + g.attributes.position.count / 3, 0);
-  assert.ok(tris > 700 && tris < 3000, `${tris} triangles`); shape.paint.computeBoundingBox(); assert.ok(Math.abs(shape.paint.boundingBox!.max.z - d.L / 2) < 0.12 && shape.paint.boundingBox!.min.y > 0.05);
+  assert.ok(tris > 700 && tris < 3000, `${tris} triangles`); shape.paint.computeBoundingBox(); assert.ok(Math.abs(shape.paint.boundingBox!.max.z - d.L / 2) < 0.18 /* the axles are centred, not the body: a pickup hangs out further behind */ && shape.paint.boundingBox!.min.y > 0.05);
   const hubs = new Set<string>(), h = shape.trim.attributes.hub; for (let i = 0; i < h.count; i++) if (h.getX(i) > 0) { assert.ok(Math.abs(h.getX(i) - d.r) < 0.02 && Math.abs(Math.abs(h.getY(i)) - d.wb / 2) < 0.03, `axle at ${h.getX(i)}, ${h.getY(i)}`); hubs.add(h.getY(i).toFixed(1)); } assert.equal(hubs.size, 2);
   for (const [g, end] of [[shape.head, -1], [shape.tail, 1]] as const) { g.computeBoundingBox(); assert.ok(g.boundingBox!.getCenter(new THREE.Vector3()).z * end > d.wb / 2); } assert.ok(shape.plate); assert.ok(roof[1] > d.H - 0.09 && roof[1] < d.H + 0.02, `roof at ${roof}`);
 });
@@ -71,7 +79,12 @@ test('traffic changes to the Blender bodies as they arrive, the most common firs
   const weight = (id: string) => DESIGNS.find(d => d.id === id)!.weight; assert.deepEqual([...asked].sort(), Object.keys(SHELLS).sort()); for (let i = 1; i < asked.length; i++) assert.ok(weight(asked[i - 1]) >= weight(asked[i])); assert.equal(fleet.group.children.length, before + asked.length - 1, 'one more mesh each, for the plates');
 });
 
-for (const id of ['aldis', 'pryus']) test(`the ${id} taxi has its sign standing on the roof, only while it is a taxi`, () => {
+test('every taxi is a model we have, in the colours of its own fleets', () => {
+  for (const m of TAXI_MODELS) { assert.ok(DESIGNS.some(d => d.id === m.id), m.id); for (let i = 0; i < 50; i++) assert.ok(m.colours.some(c => c.hex === taxiPaint(m.id, i / 50 + 0.0013))); }
+  assert.ok(TAXI_MODELS.find(m => m.id === 'latytude')!.colours.length === 1); for (const d of DESIGNS.filter(d => d.weight === 0)) assert.ok(TAXI_MODELS.some(m => m.id === d.id), `${d.id} is never met`);
+});
+
+for (const id of TAXI_MODELS.map(m => m.id).filter(id => SHELLS[id])) test(`the ${id} taxi has its sign standing on the roof, only while it is a taxi`, () => {
   const { L, W, H, wb, r } = DESIGNS.find(d => d.id === id)!.body as { L: number; W: number; H: number; wb: number; r: number }, spec = { ...TUNER, wheelbase: wb, wheelRadius: r, body: { width: W, height: H, length: L } }, car = new CarModel(spec); car.wear(shell(id), SHELLS[id]); const plain = seen(car);
   car.fitSign(signShape(shell('taxi_sign'))); assert.equal(seen(car), plain, 'an ordinary car shows none'); car.taxi = true; assert.equal(seen(car), plain + 3); const g = car.group.children.at(-1)!, b = new THREE.Box3().setFromObject(g, true), up = spec.cgHeight;
   assert.ok(b.min.y + up > H - 0.15 && b.min.y + up < H, `feet at ${b.min.y + up}`); assert.ok(b.max.y + up > H + 0.1 && b.max.y + up < H + 0.22, `top at ${b.max.y + up}`); const lit = new THREE.Box3().setFromObject(g.children[2], true); assert.ok(lit.max.z < g.position.z, 'the word is at the front only'); assert.ok(Math.abs(b.min.x + b.max.x) < 0.01 && Math.abs(g.position.z) < 0.9);

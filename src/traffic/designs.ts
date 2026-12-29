@@ -33,7 +33,7 @@ export const DESIGNS: Design[] = [
   ...SPORTS,
   // ---------- Saloons and hatchbacks ----------
   // Toyota Corolla Altis (E210)
-  { id: 'aldis', name: 'Doyoda Aldis', group: 'saloon', power: 'hybrid', weight: 1.6, body: { type: 'car', L: 4.63, W: 1.78, H: 1.435, wb: 2.7, fo: 0.92, r: 0.315,
+  { id: 'aldis', name: 'Doyoda Aldis', group: 'saloon', power: 'hybrid', weight: 1.05, body: { type: 'car', L: 4.63, W: 1.78, H: 1.435, wb: 2.7, fo: 0.92, r: 0.315,
     top: [[0, 0.6], [0.02, 0.68], [0.06, 0.74], [0.18, 0.84], [0.3, 0.95], [0.55, 0.98], [0.78, 1.0], [0.86, 1.03], [0.95, 1.02], [0.985, 0.97], [1, 0.95]],
     roof: [[0.3, 0], [0.37, 1.2], [0.45, 1.4], [0.56, 1.435], [0.67, 1.41], [0.75, 1.26], [0.82, 0]], s: 0.45, e: 0.7, windows: [[0.37, 0.535], [0.55, 0.74]],
     front: [P(0.42, 0.85, 0.68, 0.75, 'head'), M(0.42, 0.72, 0.745, 'chrome'), M(0.4, 0.66, 0.71, 'black'), M(0.56, 0.33, 0.56, 'black'), M(0.44, 0.27, 0.33, 'black'), P(0.6, 0.8, 0.36, 0.5, 'black'), M(0.26, 0.43, 0.54, 'plate', 0.02)],
@@ -51,7 +51,7 @@ export const DESIGNS: Design[] = [
     front: [P(0.4, 0.83, 0.69, 0.77, 'head'), M(0.4, 0.7, 0.74, 'black'), M(0.52, 0.27, 0.55, 'black'), P(0.6, 0.78, 0.32, 0.46, 'black'), M(0.26, 0.42, 0.53, 'plate', 0.02)],
     rear: [P(0.4, 0.83, 0.84, 0.95, 'tail'), M(0.26, 0.64, 0.76, 'plate'), M(0.72, 0.28, 0.38, 'black')] } },
   // Honda Civic (FB body, with the later turbo engine)
-  { id: 'cyvic', name: 'Honta Cyvic', group: 'saloon', power: 'petrol', weight: 1.0, body: { type: 'car', L: 4.525, W: 1.755, H: 1.435, wb: 2.67, fo: 0.93, r: 0.316,
+  { id: 'cyvic', name: 'Honta Cyvic', group: 'saloon', power: 'petrol', weight: 0.1, body: { type: 'car', L: 4.525, W: 1.755, H: 1.435, wb: 2.67, fo: 0.93, r: 0.316,
     top: [[0, 0.58], [0.02, 0.66], [0.07, 0.72], [0.2, 0.8], [0.33, 0.9], [0.55, 0.95], [0.8, 0.99], [0.9, 1.0], [0.97, 0.98], [1, 0.94]],
     roof: [[0.33, 0], [0.4, 1.197], [0.48, 1.41], [0.58, 1.435], [0.66, 1.41], [0.78, 1.197], [0.88, 0]], s: 0.48, e: 0.66, windows: [[0.4, 0.56], [0.575, 0.77]],
     front: [P(0.38, 0.86, 0.66, 0.72, 'head'), M(0.38, 0.6, 0.7, 'black'), M(0.5, 0.3, 0.46, 'black'), P(0.62, 0.82, 0.33, 0.45, 'black'), M(0.26, 0.47, 0.58, 'plate', 0.02)],
@@ -107,7 +107,7 @@ export const DESIGNS: Design[] = [
 
   // ---------- SUVs and crossovers ----------
   // Honda Vezel / HR-V (RV): body-colour slats in the grille and a light bar across the tail
-  { id: 'vesel', name: 'Honta Vesel', group: 'suv', power: 'hybrid', weight: 1.5, body: { type: 'car', L: 4.295, W: 1.77, H: 1.605, wb: 2.61, fo: 0.9, r: 0.335, low: 0.3, cladding: true,
+  { id: 'vesel', name: 'Honta Vesel', group: 'suv', power: 'petrol', weight: 0.43, body: { type: 'car', L: 4.295, W: 1.77, H: 1.605, wb: 2.61, fo: 0.9, r: 0.335, low: 0.3, cladding: true,
     top: [[0, 0.68], [0.02, 0.76], [0.06, 0.83], [0.18, 0.92], [0.29, 1.02], [0.55, 1.04], [0.82, 1.07], [0.94, 1.06], [1, 1.02]],
     roof: [[0.28, 0], [0.36, 1.312], [0.46, 1.575], [0.56, 1.605], [0.72, 1.565], [0.84, 1.413], [0.95, 0]], s: 0.46, e: 0.8, windows: [[0.36, 0.55], [0.565, 0.74]],
     front: [M(0.5, 0.62, 0.8, 'black'), M(0.48, 0.66, 0.68, 'paint', 0.02), M(0.48, 0.72, 0.74, 'paint', 0.02), P(0.5, 0.86, 0.76, 0.83, 'head'), M(0.5, 0.34, 0.5, 'black'), M(0.24, 0.48, 0.58, 'plate', 0.025)],
@@ -161,7 +161,7 @@ export const DESIGNS: Design[] = [
     front: [M(0.42, 0.5, 0.76, 'black'), M(0.4, 0.62, 0.65, 'chrome', 0.02), M(0.08, 0.57, 0.7, 'chrome', 0.03), P(0.46, 0.92, 0.74, 0.82, 'head'), M(0.6, 0.34, 0.46, 'black'), M(0.26, 0.35, 0.45, 'plate', 0.025)],
     rear: [P(0.42, 0.92, 0.95, 1.03, 'tail'), M(0.42, 0.98, 1.0, 'chrome'), M(0.26, 0.74, 0.86, 'plate'), M(0.6, 0.36, 0.42, 'chrome'), M(0.85, 0.42, 0.52, 'black')] } },
   // Hyundai Kona (SX2): one thin light bar across the top of the nose, the main lamps low in the bumper
-  { id: 'konna', name: 'Hyunday Konna', group: 'suv', power: 'hybrid', weight: 0.7, body: { type: 'car', L: 4.385, W: 1.825, H: 1.585, wb: 2.66, fo: 0.88, r: 0.34, low: 0.3, cladding: true,
+  { id: 'konna', name: 'Hyunday Konna', group: 'suv', power: 'hybrid', weight: 0.5, body: { type: 'car', L: 4.35, W: 1.825, H: 1.585, wb: 2.66, fo: 0.88, r: 0.343, low: 0.3, cladding: true,
     top: [[0, 0.7], [0.02, 0.78], [0.07, 0.87], [0.2, 0.96], [0.3, 1.04], [0.55, 1.06], [0.82, 1.09], [0.94, 1.09], [1, 1.05]],
     roof: [[0.29, 0], [0.37, 1.3], [0.46, 1.56], [0.6, 1.585], [0.78, 1.56], [0.88, 1.44], [0.96, 0]], s: 0.46, e: 0.84, windows: [[0.37, 0.55], [0.565, 0.77], [0.785, 0.85]],
     front: [M(0.86, 0.84, 0.86, 'head'), P(0.55, 0.86, 0.52, 0.64, 'head'), M(0.45, 0.36, 0.5, 'black'), M(0.24, 0.6, 0.7, 'plate', 0.02)],
@@ -187,7 +187,7 @@ export const DESIGNS: Design[] = [
     front: [M(0.6, 0.36, 0.92, 'chrome', 0.02), M(0.55, 0.4, 0.88, 'black', 0.025), M(0.55, 0.5, 0.52, 'chrome', 0.03), M(0.55, 0.62, 0.64, 'chrome', 0.03), M(0.55, 0.74, 0.76, 'chrome', 0.03), P(0.62, 0.9, 0.86, 0.96, 'head'), M(0.26, 0.44, 0.54, 'plate', 0.035)],
     rear: [P(0.62, 0.9, 0.7, 1.08, 'tail'), M(0.62, 1.0, 1.03, 'chrome'), M(0.26, 0.66, 0.78, 'plate'), M(0.85, 0.32, 0.46, 'black')] } },
   // Toyota Noah (R80)
-  { id: 'nowa', name: 'Doyoda Nowa', group: 'mpv', power: 'petrol', weight: 0.6, body: { type: 'car', L: 4.695, W: 1.695, H: 1.825, wb: 2.85, fo: 0.9, r: 0.32, low: 0.28, slide: true, plan: SQUARE,
+  { id: 'nowa', name: 'Doyoda Nowa', group: 'mpv', power: 'petrol', weight: 0.6, body: { type: 'car', L: 4.695, W: 1.695, H: 1.825, wb: 2.85, fo: 0.9, r: 0.325, low: 0.28, slide: true, plan: SQUARE,
     top: [[0, 0.68], [0.02, 0.78], [0.06, 0.88], [0.13, 0.98], [0.19, 1.04], [0.55, 1.06], [0.85, 1.08], [0.96, 1.08], [1, 1.05]],
     roof: [[0.18, 0], [0.26, 1.36], [0.35, 1.76], [0.44, 1.825], [0.9, 1.82], [0.96, 1.76], [0.99, 0]], s: 0.37, e: 0.94, windows: [[0.25, 0.31], [0.325, 0.49], [0.505, 0.77], [0.785, 0.93]],
     front: [M(0.6, 0.7, 0.88, 'chrome', 0.02), M(0.56, 0.72, 0.86, 'black', 0.025), P(0.6, 0.84, 0.8, 0.92, 'head'), M(0.5, 0.36, 0.56, 'black'), M(0.24, 0.5, 0.6, 'plate', 0.03)],
@@ -231,10 +231,10 @@ export const DESIGNS: Design[] = [
     rear: [P(0.8, 0.94, 0.5, 0.96, 'tail'), M(0.26, 0.62, 0.74, 'plate'), M(0.85, 0.32, 0.44, 'black')] } },
 
   // ---------- Vans and pick-ups ----------
-  // Toyota Hiace (H200 panel van)
-  { id: 'hyace', name: 'Doyoda Hyace', group: 'van', power: 'diesel', weight: 1.4, tints: WHITES, body: { type: 'car', L: 4.695, W: 1.695, H: 1.98, wb: 2.57, fo: 0.95, r: 0.31, low: 0.28, plan: BOX, tumble: 0.08, slide: true, rim: 'white',
+  // Toyota Hiace (H200, the long van with the high roof)
+  { id: 'hyace', name: 'Doyoda Hyace', group: 'van', power: 'diesel', weight: 0.7, tints: WHITES, body: { type: 'car', L: 5.38, W: 1.88, H: 2.285, wb: 3.11, fo: 1.2, r: 0.38, low: 0.28, plan: BOX, tumble: 0.08, slide: true, rim: 'white',
     top: [[0, 0.66], [0.02, 0.76], [0.05, 0.86], [0.09, 0.98], [0.12, 1.04], [0.5, 1.06], [0.9, 1.08], [1, 1.06]],
-    roof: [[0.11, 0], [0.18, 1.5], [0.24, 1.92], [0.3, 1.98], [0.97, 1.98], [0.99, 1.9], [1, 0]], s: 0.26, e: 0.985, windows: [[0.17, 0.29]],
+    roof: [[0.11, 0], [0.18, 1.73], [0.24, 2.22], [0.3, 2.285], [0.97, 2.285], [0.99, 2.19], [1, 0]], s: 0.26, e: 0.985, windows: [[0.17, 0.29]],
     front: [P(0.5, 0.82, 0.78, 0.92, 'head'), M(0.5, 0.78, 0.9, 'black'), M(0.5, 0.84, 0.86, 'grey', 0.02), M(0.8, 0.36, 0.56, 'grey'), M(0.24, 0.4, 0.5, 'plate', 0.03)],
     rear: [P(0.7, 0.82, 0.5, 0.9, 'tail'), M(0.26, 0.6, 0.72, 'plate'), M(0.84, 0.3, 0.42, 'grey')] } },
   // Nissan NV350 Urvan / Caravan
@@ -256,7 +256,7 @@ export const DESIGNS: Design[] = [
     front: [P(0.5, 0.8, 0.76, 0.92, 'head'), M(0.5, 0.78, 0.9, 'black'), M(0.7, 0.36, 0.54, 'black'), M(0.24, 0.4, 0.5, 'plate', 0.03)],
     rear: [P(0.66, 0.8, 0.5, 0.9, 'tail'), M(0.26, 0.56, 0.68, 'plate'), M(0.8, 0.3, 0.42, 'black')] } },
   // Toyota Hilux (double cab)
-  { id: 'hylux', name: 'Doyoda Hylux', group: 'van', power: 'diesel', weight: 0.12, body: { type: 'car', L: 5.33, W: 1.855, H: 1.815, wb: 3.085, fo: 0.95, r: 0.38, low: 0.42, bed: 0.625,
+  { id: 'hylux', name: 'Doyoda Hylux', group: 'van', power: 'diesel', weight: 0.12, body: { type: 'car', L: 5.325, W: 1.855, H: 1.815, wb: 3.085, fo: 0.96, r: 0.385, low: 0.42, bed: 0.625,
     top: [[0, 0.86], [0.02, 0.96], [0.06, 1.04], [0.18, 1.1], [0.28, 1.18], [0.55, 1.2], [0.62, 1.21], [0.64, 1.22], [1, 1.22]],
     roof: [[0.27, 0], [0.34, 1.45], [0.4, 1.78], [0.47, 1.815], [0.6, 1.81], [0.62, 1.75], [0.625, 0]], s: 0.41, e: 0.61, windows: [[0.35, 0.46], [0.475, 0.6]],
     front: [M(0.5, 0.6, 0.98, 'black'), M(0.52, 0.96, 0.99, 'chrome'), P(0.5, 0.9, 0.92, 1.02, 'head'), M(0.85, 0.42, 0.6, 'dark'), M(0.24, 0.5, 0.6, 'plate', 0.03)],
@@ -467,10 +467,40 @@ export const FIFTH = 4.75;
 /** Shipping container colours. */
 export const CONTAINERS = [0xc8622a, 0x8c2a28, 0x2a5a9a, 0x3f7f4a, 0x8a8f94, 0xd9a83a, 0xe8e8e2, 0x2b6f78];
 
-/** Taxis: models that serve as taxis here and the colours of the fleets, by how common each is (our estimate). No company's name or
- * logo is drawn: a taxi shows only its colour and a TAXI sign on the roof, green when it's free and red when it's hired. */
-export const TAXI_MODELS: { id: string; weight: number }[] = [{ id: 'pryus', weight: 0.45 }, { id: 'aldis', weight: 0.25 }, { id: 'konna', weight: 0.3 }];
-export const TAXI_COLOURS: { hex: number; weight: number }[] = [{ hex: 0x1f5fbf, weight: 0.5 }, { hex: 0xf2c200, weight: 0.12 }, { hex: 0xb3222a, weight: 0.1 }, { hex: 0xe8e9e8, weight: 0.15 }, { hex: 0x14161a, weight: 0.05 }, { hex: 0x2aa7a0, weight: 0.08 }];
+/** A model drawn from the lines of one like it, scaled to its own size: shown only until its Blender body (vehicle/shell.ts) has loaded. */
+const like = (id: string, over: Partial<Design> & { id: string; name: string }, body: { L: number; W: number; H: number; wb: number; fo: number; r: number }): Design => {
+  const d = DESIGNS.find(o => o.id === id)!, b = d.body as Extract<Body, { type: 'car' }>; return { ...d, weight: 0, ...over, body: { ...b, ...body, roof: b.roof.map(([f, y]): [number, number] => [f, y * body.H / b.H]) } };
+};
+DESIGNS.push(
+  like('konna', { id: 'konna_ev', name: 'Hyunday Konna Electric', power: 'ev', weight: 0.2 }, { L: 4.35, W: 1.825, H: 1.585, wb: 2.66, fo: 0.88, r: 0.343 }),
+  // Two generations of one model share its weight as the fleet workbook shares it out
+  like('aldis', { id: 'aldis170', name: 'Doyoda Aldis Mk11', power: 'petrol', weight: 0.55 }, { L: 4.62, W: 1.775, H: 1.46, wb: 2.7, fo: 0.88, r: 0.32 }),
+  like('hyace', { id: 'hyace300', name: 'Doyoda Hyace Mk6', weight: 0.7 }, { L: 5.265, W: 1.95, H: 1.99, wb: 3.21, fo: 0.87, r: 0.355 }),
+  like('cyvic', { id: 'cyvicfe', name: 'Honta Cyvic Mk11', weight: 0.54 }, { L: 4.681, W: 1.802, H: 1.415, wb: 2.735, fo: 0.95, r: 0.325 }),
+  like('cyvic', { id: 'cyvicfc', name: 'Honta Cyvic Mk10', weight: 0.36 }, { L: 4.63, W: 1.799, H: 1.416, wb: 2.7, fo: 0.91, r: 0.325 }),
+  like('vesel', { id: 'vesel2', name: 'Honta Vesel Mk2', power: 'hybrid', weight: 1.07 }, { L: 4.34, W: 1.79, H: 1.59, wb: 2.61, fo: 0.86, r: 0.34 }),
+  like('harryer', { id: 'krv', name: 'Honta KR-V', power: 'petrol', weight: 0.43 }, { L: 4.623, W: 1.855, H: 1.679, wb: 2.662, fo: 0.95, r: 0.36 }),
+  // Met only as taxis: a weight of 0 keeps them out of the other traffic
+  like('pryus', { id: 'pryus50', name: 'Doyoda Pryus Mk4' }, { L: 4.54, W: 1.76, H: 1.47, wb: 2.7, fo: 0.95, r: 0.325 }),
+  like('pryus', { id: 'ioneq', name: 'Hyunday Ioneq' }, { L: 4.47, W: 1.82, H: 1.45, wb: 2.7, fo: 0.88, r: 0.318 }),
+  like('wysh', { id: 'esix', name: 'BYT E-Six', power: 'ev' }, { L: 4.56, W: 1.82, H: 1.63, wb: 2.83, fo: 0.88, r: 0.345 }),
+  like('kamry', { id: 'latytude', name: 'Renolt Latytude', power: 'petrol' }, { L: 4.89, W: 1.83, H: 1.49, wb: 2.76, fo: 1.02, r: 0.335 }),
+  like('wysh', { id: 'ng5', name: 'NG 5', power: 'ev' }, { L: 4.544, W: 1.818, H: 1.513, wb: 2.659, fo: 0.92, r: 0.33 }),
+  like('alfard', { id: 'vellfyre', name: 'Doyoda Vellfyre', power: 'hybrid' }, { L: 4.935, W: 1.85, H: 1.895, wb: 3.0, fo: 0.95, r: 0.35 }),
+  like('alfard', { id: 'vyano', name: 'Merzedes-Bens Vyano', power: 'diesel' }, { L: 5.008, W: 1.901, H: 1.89, wb: 3.2, fo: 0.9, r: 0.34 }),
+  like('cklass', { id: 'eklass', name: 'Merzedes-Bens E-Klass', power: 'diesel' }, { L: 4.868, W: 1.854, H: 1.474, wb: 2.874, fo: 0.84, r: 0.335 }),
+);
+
+/** Taxis: the models that serve as taxis here, each in the colours of the fleets that run it, by the shares in Straits Run's docs/reference/singapore-vehicle-fleet-reference.xlsx
+ * (estimates). No company's name or logo is drawn: a taxi shows only its colour and a TAXI sign on the roof, green when it's free and red when it's hired. */
+const BLUE = 0x1f5fbf, YELLOW = 0xf2c200, RED = 0xb3222a, LIME = 0x9ac93a, COPPER = 0xa5633a, DEEP_GREEN = 0x1f5a3c;
+const cab = (id: string, ...fleets: [hex: number, weight: number][]) => ({ id, weight: fleets.reduce((a, [, w]) => a + w, 0), colours: fleets.map(([hex, weight]) => ({ hex, weight })) });
+export const TAXI_MODELS = [
+  cab('pryus50', [BLUE, 0.141], [LIME, 0.072], [RED, 0.058]), cab('ioneq', [BLUE, 0.165]), cab('esix', [BLUE, 0.094], [YELLOW, 0.037]), cab('pryus', [YELLOW, 0.088]),
+  cab('konna', [BLUE, 0.035], [DEEP_GREEN, 0.025]), cab('konna_ev', [BLUE, 0.035], [DEEP_GREEN, 0.025]), cab('latytude', [RED, 0.058]), cab('eklass', [RED, 0.029]), cab('ng5', [LIME, 0.029]), cab('vyano', [YELLOW, 0.022]), cab('vellfyre', [COPPER, 0.013]), cab('nowa', [COPPER, 0.013]), cab('aldis', [LIME, 0.043]), cab('kamry', [COPPER, 0.018]),
+];
+/** The colour of a taxi of this model, from its own tint, so that everyone sees it in the same one. */
+export const taxiPaint = (id: string, tint: number): number => weighted(TAXI_MODELS.find(m => m.id === id)!.colours, (tint * 7919) % 1).hex;
 /** One of a weighted list; `r` is between 0 and 1. */
 export function weighted<T extends { weight: number }>(list: T[], r: number): T { const total = list.reduce((a, d) => a + d.weight, 0); let at = r * total; for (const d of list) { if (at < d.weight) return d; at -= d.weight; } return list[list.length - 1]; }
 
