@@ -14,7 +14,7 @@ import numpy as np
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 TEX, FINE = 1024, 2  # the picture is drawn FINE times larger and shrunk, for smooth edges
-SWATCHES = {'body': 'E6E8EB', 'trim': '8A8F96', 'seat': 'B0B4B9', 'warning': 'FFC400', 'sign': '00D8E8', 'dark': '2A2F36', 'blue': '1C9AD6', 'green': '1F7A6B', 'under': 'D5D8DB', 'stone': 'A9A69D'}
+SWATCHES = {'body': 'E6E8EB', 'trim': '8A8F96', 'seat': 'B0B4B9', 'warning': 'FFC400', 'sign': '00D8E8', 'dark': '2A2F36', 'blue': '1C9AD6', 'green': '1F7A6B', 'under': 'D5D8DB', 'stone': 'A9A69D', 'far': '6E757C', 'paving': '74777A'}
 # Where each drawing sits in the picture: left, top, width, height in pixels.
 REGIONS = {'bollard': (0, 0, 320, 256), 'bus': (328, 0, 200, 240), 'diamond': (536, 0, 240, 180), 'route': (784, 0, 240, 240), 'board': (0, 264, 384, 320),
            'info': (392, 264, 144, 368), 'seat': (544, 264, 480, 96), 'roof': (544, 368, 480, 176), 'name': (0, 640, 776, 92), 'paving': (0, 760, 776, 200), 'screen': (784, 552, 240, 408)}
@@ -238,10 +238,10 @@ class Part:
 
 
 # ---- what both stops have ----
-def pad(p, x0, x1):
+def pad(p, x0, x1, back=-1.55):
     """Paving whose sides go on below the ground, so that it never floats on a slope, and the yellow line at the kerb."""
-    back, line, kerb, edge = -1.55, 1.36, 1.51, 1.6
-    p.box(x0, x1, -.4, 0, back, edge, 'trim', leave=('foot', 'top'))
+    line, kerb, edge = 1.36, 1.51, 1.6
+    p.box(x0, x1, -1.6, 0, back, edge, 'trim', leave=('foot', 'top'))
     q = lambda z0, z1: [(x0, 0, z1), (x1, 0, z1), (x1, 0, z0), (x0, 0, z0)]
     p.face(q(back, line), region('paving')); p.face(q(line, kerb), 'warning'); p.face(q(kerb, edge), 'seat')
 
@@ -297,10 +297,10 @@ def notice(p, words, x, z, half=.57):
 def parts(): return {'Body': Part(), 'Roof': Part(), 'Columns': Part(), 'Glass': Part('Glass'), 'Seats': Part(), 'Bollards': Part(), 'Signage': Part(), 'Boards': Part(), 'Lights': Part('Light')}
 
 
-def flat():
-    """The modern one: a flat roof rising towards the road, on square columns in one row at the back, with tapered arms."""
+def flat(short=False):
+    """The modern one, or a single bay of it for where the road has no more room: a flat roof rising towards the road, on square columns in one row at the back, with tapered arms."""
     s = parts()
-    half, back, front, row = 3.8, -1.35, 1.45, -.85
+    half, back, front, row = 2.05 if short else 3.8, -1.35, 1.45, -.85
     at = lambda x, z, down: (x, 2.5 + .35 * (z - back) / (front - back) - down, z)
     roof, deep, sunk, i = s['Roof'], .17, .06, .07
     ring = lambda k, down: [at(-half + k, front - k, down), at(half - k, front - k, down), at(half - k, back + k, down), at(-half + k, back + k, down)]
@@ -311,8 +311,8 @@ def flat():
         roof.face([low[a], low[b], top[b], top[a]], 'body'); roof.face([lip[a], lip[b], low[b], low[a]], 'body'); roof.face([lip[b], lip[a], inner[a], inner[b]], 'trim')
     roof.face(inner[::-1], 'under')
     for z in (-.05, .75): roof.beam(at(-half + i, z, sunk), at(half - i, z, sunk), (.06, .06), (.09, .09), 'trim')
-    for x in (-1.5, 1.5): roof.beam(at(x, back + i, sunk), at(x, front - i, sunk), (.06, .06), (.09, .09), 'trim')
-    for x in (-3.0, 0, 3.0):
+    for x in ((0,) if short else (-1.5, 1.5)): roof.beam(at(x, back + i, sunk), at(x, front - i, sunk), (.06, .06), (.09, .09), 'trim')
+    for x in ((-1.5, 1.5) if short else (-3.0, 0, 3.0)):
         c, w, knee = s['Columns'], .05, .40
         c.box(x - .07, x + .07, 0, at(0, row, knee)[1], row - .07, row + .07, 'trim', leave=('foot', 'top'))
         edge = [at(0, back + i, deep), at(0, row - .07, knee), at(0, row + .07, knee), at(0, front - i, deep), at(0, front - i, sunk), at(0, back + i, sunk)]  # seen from the left
@@ -320,6 +320,15 @@ def flat():
         c.face(side(-w), 'trim'); c.face(side(w)[::-1], 'trim')
         for a in (0, 2): c.face([side(-w)[a], side(w)[a], side(w)[a + 1], side(-w)[a + 1]], 'trim')
         s['Lights'].face([at(x + a, z, sunk + .1) for a, z in ((.12, .3), (.72, .3), (.72, .42), (.12, .42))] if x < 1 else [at(x + a, z, sunk + .1) for a, z in ((-.72, .3), (-.12, .3), (-.12, .42), (-.72, .42))], 'body')
+    if short:
+        s['Columns'].box(-.045, .045, 0, 2.08, row - .045, row + .045, 'trim', leave=('foot',))
+        for a, b in ((-1.43, -.045), (.045, 1.43)): pane(s['Glass'], s['Columns'], a, b, row)
+        notice(s['Signage'], s['Boards'], -.74, row)
+        bench(s['Seats'], .74, True, 1.35)
+        for x in (-1.75, 0, 1.75): bollard(s['Bollards'], x)
+        pole(s['Signage'], s['Boards'], 2.85)
+        pad(s['Body'], -2.2, 3.1)
+        return s
     for x in (-1.5, 1.5): s['Columns'].box(x - .045, x + .045, 0, 2.08, row - .045, row + .045, 'trim', leave=('foot',))
     for a, b in ((-2.93, -1.545), (.07, 1.455), (1.545, 2.93)): pane(s['Glass'], s['Columns'], a, b, row)
     notice(s['Signage'], s['Boards'], -2.24, row)
@@ -382,6 +391,35 @@ def curved():
     return s
 
 
+def post():
+    """Only the pole, for where not even one bay fits."""
+    s = parts()
+    pole(s['Signage'], s['Boards'], 0)
+    pad(s['Body'], -.6, .6, .1)
+    return s
+
+
+def far(kind):
+    """What is seen of a stop from a distance: its roof, columns, glass and signs as plain boxes."""
+    p, x = Part(), {'Flat': 4.65, 'Curved': 5.05, 'Short': 2.85, 'Post': 0}[kind]
+    if kind != 'Post':
+        half, cols, panes = {'Flat': (3.8, (-3, 0, 3), ((-3, -1.5), (0, 3))), 'Curved': (4.2, (-3, 0, 3), ((-2.6, -.4),)), 'Short': (2.05, (-1.5, 1.5), ((-1.5, 1.5),))}[kind]
+        lo, hi = 2.42, 2.78
+        at = lambda y0, y1: [(-half, y1, 1.45), (half, y1, 1.45), (half, y0, -1.4), (-half, y0, -1.4)]
+        top, low = at(lo, hi), at(lo - .1, hi - .1)
+        p.face(top, 'body'); p.face(low[::-1], 'trim')
+        for i in range(4): p.face([low[i], low[(i + 1) % 4], top[(i + 1) % 4], top[i]], 'body')
+        for c in cols: p.box(c - .08, c + .08, 0, 2.4, -.9, -.74, 'trim', leave=('foot', 'top'))
+        for a, b in panes:
+            for q in ([(a, .2, -.8), (b, .2, -.8), (b, 2, -.8), (a, 2, -.8)], [(b, .2, -.84), (a, .2, -.84), (a, 2, -.84), (b, 2, -.84)]): p.face(q, 'far')
+        p.face([(cols[0] - 1, 0, 1.6), (x + .25, 0, 1.6), (x + .25, 0, -1.55), (cols[0] - 1, 0, -1.55)], 'paving')
+    p.box(x - .05, x + .05, 0, 2.62, .79, .89, 'trim', leave=('foot', 'top'))
+    p.box(x - .03, x + .03, 2.6, 3.2, .6, 1.08, 'blue', leave=('foot',))
+    p.box(x - .03, x + .03, 2.1, 2.58, .19, 1.49, 'sign', leave=('foot',))
+    p.box(x - .07, x + .07, .62, 1.85, .63, 1.05, 'seat', leave=('foot',))
+    return {'Far': p}
+
+
 def display():
     """The arrival display: a dark unit on its own feet with a rounded top. Its middle is 0; the game puts it in the gap a shelter leaves for it."""
     s = {'Body': Part(), 'Screen': Part()}
@@ -421,7 +459,7 @@ def materials(img):
 def main():
     bpy.ops.wm.read_factory_settings(use_empty=True)
     mats = materials(draw())
-    for name, make in (('Flat', flat), ('Curved', curved), ('Display', display)):
+    for name, make in (('Flat', flat), ('Curved', curved), ('Short', lambda: flat(True)), ('Post', post), ('Display', display), *((f'{k}_Away', lambda k=k: far(k)) for k in ('Flat', 'Curved', 'Short', 'Post'))):
         root = bpy.data.objects.new(name, None)
         bpy.context.collection.objects.link(root)
         made, total = make(), 0

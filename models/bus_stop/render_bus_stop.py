@@ -16,6 +16,7 @@ os.makedirs(OUT, exist_ok=True)
 
 bpy.ops.wm.read_factory_settings(use_empty=True)
 bpy.ops.import_scene.gltf(filepath=os.path.join(HERE, 'bus_stop.glb'))
+for o in bpy.data.objects: o.hide_render = not o.name.startswith(('Flat', 'Curved', 'Display')) or '_Away' in o.name
 scene = bpy.context.scene
 scene.render.engine = 'BLENDER_EEVEE'
 scene.render.resolution_x, scene.render.resolution_y = W, H
@@ -56,6 +57,7 @@ def shot(name, pos, at, lens=50, ortho=None):
 for stop, pole, seat in (('Flat', 4.65, .76), ('Curved', 5.05, -1.5)):
     for root in ('Flat', 'Curved'):  # the display is drawn with the flat one, in its open bay, and beside the curved one's second bench
         for o in bpy.data.objects[root].children_recursive: o.hide_render = root != stop
+        for o in bpy.data.objects[f'{root}_Away'].children_recursive: o.hide_render = True
     unit = bpy.data.objects['Display']
     unit.location = (-.75, .85, 0) if stop == 'Flat' else (2.5, .78, 0)
     mid, n = (.3, 1.45, 0), stop.lower()

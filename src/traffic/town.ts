@@ -2,6 +2,7 @@
 // minor roads, and serves bus stops. Bodies, crashes and tempers are the expressway traffic's own.
 import type RAPIER from '@dimforge/rapier3d-compat';
 import { EDGE, LANE_W } from '../game/streets.ts';
+import { FRONT, POLE, spotOf } from '../game/stops.ts';
 import { LINE_OFF } from '../game/junctions.ts';
 import type { Signal, Stop } from '../game/mapfile.ts';
 import { bits } from '../roads/collision.ts';
@@ -66,7 +67,7 @@ export class Town extends Traffic {
     const m = this.mouth(st), mouth = l.dir > 0 ? m[1] : m[0], lit = st.street!.lit & (l.dir > 0 ? 2 : 1), line = all - mouth - 1.8 - (c.kind === RIDERS.moto ? 0 : 0.4), at = (s: number): [number, number] => { const p = place(Math.max(0.1, s), null); return [p[0], p[1]]; };
     if (lit && all > 12) { const light = this.signal(...at(line), hx, hz, st.half[end] + 14) ?? this.signal(st.x[end], st.z[end], hx, hz); /* once through the first light of a wide junction, it drives out of the middle rather than wait there */ if (light && line > from && dAt(line) - c.passed > 48) { c.halts.push({ d: dAt(line), light }); c.passed = dAt(line); } }
     else if (next && all > 14 && line > from) { const others = this.crossing(l, next); if (others.length) { const rank = Math.min(...others.map(o => o.street!.rank)); if (rank < st.street!.rank || (way > 0 && rank <= st.street!.rank)) c.halts.push({ d: dAt(line), give: { x: st.x[end], z: st.z[end], rank, strips: others } }); } }
-    if (c.kind.id === 'bus' && c.model.body.type === 'bus' && !c.model.body.school && !c.model.body.hire) for (const b of this.blocks.values()) if (b.strips.includes(st)) for (const o of b.tile.stops) for (let k = start; k < c.pts.length - 6; k += 3) { const p = c.pts[k]; if (Math.hypot(o.x - p.x, o.z - p.z) < 8 && (o.x - p.x) * hz - (o.z - p.z) * hx > 0) { c.halts.push({ d: p.d, stop: true }); break; } }
+    if (c.kind.id === 'bus' && c.model.body.type === 'bus' && !c.model.body.school && !c.model.body.hire) for (const b of this.blocks.values()) if (b.strips.includes(st)) for (const o of b.tile.stops) { if (!o.at) continue; const way = `${l.dir < 0 ? '-' : ''}${st.id.replace('street ', '')}`; if (o.at.way !== way) continue; const [x, z] = spotOf(o.at, POLE[o.at.kind], FRONT); let best = -1, near = 16; for (let k = start; k < c.pts.length; k++) { const d = Math.hypot(x - c.pts[k].x, z - c.pts[k].z); if (d < near) { near = d; best = k; } } if (best > start) c.halts.push({ d: c.pts[best].d, stop: true }); /* its nose at the pole */ }
     // Crossings with lights along the way.
     for (const o of st.street!.cross ?? []) { if (o.zebra) continue; const s = (l.dir > 0 ? o.s : all - o.s) - LINE_OFF - 0.4; if (s < from + 1 || s > stops - 2) continue; const p = place(s, null), q = place(s + 1, null), len = Math.hypot(q[0] - p[0], q[1] - p[1]) || 1, light = this.signal(p[0], p[1], (q[0] - p[0]) / len, (q[1] - p[1]) / len, st.half[end] + 8); if (light) c.halts.push({ d: dAt(s), light }); }
     c.halts.sort((a, b) => a.d - b.d);
