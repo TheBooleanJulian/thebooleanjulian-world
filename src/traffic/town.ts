@@ -8,7 +8,7 @@ import type { Signal, Stop } from '../game/mapfile.ts';
 import { bits } from '../roads/collision.ts';
 import { throats } from '../roads/street-chunk.ts';
 import { StripIndex, type Strip } from '../roads/strip.ts';
-import { pick as pickModel, DESIGNS, size, TAXI_COLOURS, TAXI_MODELS, weighted, type Design } from './designs.ts';
+import { pick as pickModel, DESIGNS, size, TAXI_MODELS, taxiPaint, weighted, type Design } from './designs.ts';
 import { busFor, OFF } from './services.ts';
 import { KINDS, RIDERS, Traffic, type Kind, type Player, type Vehicle } from './traffic.ts';
 
@@ -95,7 +95,7 @@ export class Town extends Traffic {
       const tint = this.rnd(), cab = kind.id === 'saloon' && this.rnd() < 0.18; const bus = kind.id === 'bus' ? busFor(this.buses, st, s, tint, this.rnd(), l.dir) : null; let model: Design = bus ? bus.model : cab ? DESIGNS.find(o => o.id === weighted(TAXI_MODELS, tint).id)! : pickModel(kind === RIDERS.moto ? 'moto' : kind === RIDERS.cycle ? 'cycle' : kind === RIDERS.pmd ? 'pmd' : kind.id as Design['group'], tint); if (model.trailer) model = DESIGNS.find(o => o.group === 'lorry' && !o.trailer)!;
       const dims = size(model), rides = kind === RIDERS.cycle || kind === RIDERS.pmd, lane = kind.slow || rides ? 0 : Math.floor(this.rnd() * Math.max(1, lanesOf(l, i))), c: Townsman = { id: ++this.ids, kind, model, tint, eager: 0.9 + this.rnd() * 0.2, length: dims.length, width: dims.width, spots: [], speed: 0, strip: st, s: 0, lat: 0, lane, want: lane, accel: 0, braking: false, signal: 0, x: 0, y: 0, z: 0, yaw: 0, pitch: 0, loose: false, still: 0, body: null, vx: 0, vz: 0, nextLook: 0, seen: new Set(), exit: false, pinned: false, ride: 0, filter: false, town: rides, roll: 0, hazard: false,
         pts: [], at: 0, halts: [], leg: l, lat0: lateral(l, i, lane), ended: false, dist: s, turns: [], ox: 0, oz: 0, stuck: 0, passed: -999, by: -1, free: 0 };
-      if (bus) { c.sign = bus.sign; c.service = bus.service; } if (kind.id === 'van' || kind.id === 'lorry') c.ad = (tint * 421.3) % 1 < 0.35 ? 1 + Math.floor(((tint * 87.1) % 1) * 3) : 0; if (cab) c.taxi = { paint: weighted(TAXI_COLOURS, (tint * 7919) % 1).hex, hired: this.rnd() < 0.45, stopAt: null, wait: 0 };
+      if (bus) { c.sign = bus.sign; c.service = bus.service; } if (kind.id === 'van' || kind.id === 'lorry') c.ad = (tint * 421.3) % 1 < 0.35 ? 1 + Math.floor(((tint * 87.1) % 1) * 3) : 0; if (cab) c.taxi = { paint: taxiPaint(model.id, tint), hired: this.rnd() < 0.45, stopAt: null, wait: 0 };
       this.extend(c); c.at = Math.min(c.length / 2, 3); this.settle(c); if (this.cars.some(o => Math.hypot(o.x - c.x, o.z - c.z) < (o.length + c.length) / 2 + 7) || Math.hypot(c.x - p.x, c.z - p.z) < 22) continue; c.speed = Math.min(6, this.limit(c)); this.cars.push(c);
     }
   }
