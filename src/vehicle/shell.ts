@@ -37,6 +37,18 @@ export const SHELLS: Record<string, Fit> = {
   vesel2: { url: '/models/vesel2.glb', front: [0.74, 0.87], rear: [0.74, 1.0], white: [0.55, 0.97], lamps: 0.2, fold: 0.83 },
   krv: { url: '/models/krv.glb', front: [0.74, 0.93], rear: [0.76, 1.12], white: [0.55, 1.095], lamps: 0.26, fold: 0.88 },
   latytude: { url: '/models/latytude.glb', front: [0.8, 0.75], rear: [0.76, 0.945], white: [0.75, 0.888], lamps: 0.075, fold: 0.74 },
+  // Police, army and ambulance bodies: the paint is in the body's own picture, so these are never tinted.
+  'rav-police': { url: '/models/rav_police.glb', front: [0.74, 0.92], rear: [0.74, 1.108], white: [0.52, 1.076], lamps: 0.295, fold: 0.86 },
+  'kruze-police': { url: '/models/kruze_police.glb', front: [0.74, 0.781], rear: [0.7, 0.933], white: [0.6, 0.831], lamps: 0.156, fold: 0.721 },
+  'imprezza-police': { url: '/models/imprezza_police.glb', front: [0.7, 0.716], rear: [0.7, 0.88], white: [0.58, 0.774], lamps: 0.091, fold: 0.656 },
+  'tukson-police': { url: '/models/tukson_police.glb', front: [0.76, 0.954], rear: [0.72, 1.097], white: [0.56, 1.068], lamps: 0.329, fold: 0.894 },
+  'pajyro-police': { url: '/models/pajyro_police.glb', front: [0.78, 0.991], rear: [0.84, 1.176], white: [0.81, 1.074], lamps: 0.366, fold: 0.931 },
+  'kruzer-police': { url: '/models/kruzer_police.glb', front: [0.8, 0.998], rear: [0.78, 1.083], white: [0.56, 0.988], lamps: 0.373, fold: 0.938 },
+  'hylux-police': { url: '/models/hylux_police.glb', front: [0.8, 1.02], rear: [0.82, 1.071], white: [0.8, 0.887], lamps: 0.395, fold: 0.96, drops: true },
+  'sprynter-police': { url: '/models/sprynter_police.glb', front: [0.84, 1.04], rear: [0.92, 1.3], white: [0.92, 1.102], lamps: 0.415, fold: 0.98 },
+  'gurka-police': { url: '/models/gurka_police.glb', front: [0.86, 1.375], rear: [1.03, 1.404], white: [1.03, 1.146], lamps: 0.75, fold: 1.315 },
+  'everust-ouv': { url: '/models/everust_ouv.glb', front: [0.8, 1.053], rear: [0.84, 1.224], white: [0.82, 1.025], lamps: 0.428, fold: 0.993 },
+  ambul: { url: '/models/sprynter_ambulance.glb', front: [0.84, 1.04], rear: [0.92, 1.3], white: [0.92, 1.102], lamps: 0.415, fold: 0.98 },
 };
 
 /** Loads a car body made in Blender, for CarModel.wear(). The loader is fetched only when this is called. */
