@@ -6,6 +6,7 @@ import { ACROSS, COVER, LAND, SQUARE, type Tile } from '../src/game/mapfile.ts';
 import { setback } from '../src/game/parking.ts';
 import { BACKS, FRONT, KINDS, POLE, SIZES, type Kind, type Sited } from '../src/game/stops.ts';
 import { GRASS, type Land } from '../src/roads/land.ts';
+import { FLAG } from '../src/game/netfile.ts';
 import type { Strip, StripIndex } from '../src/roads/strip.ts';
 
 /** From the kerb to the pad's front edge, and how far the pad lies above the road. */
@@ -23,8 +24,8 @@ export class Siting {
     this.all = all; this.land = land; this.tiles = tiles;
     for (const t of tiles.values()) for (const b of t.buildings) { if ((b.base ?? 0) > 4) continue; /* it hangs over whatever is below */ const xs = b.ring.filter((_, i) => i % 2 === 0), zs = b.ring.filter((_, i) => i % 2); for (let i = Math.floor(Math.min(...xs) / CELL); i <= Math.floor(Math.max(...xs) / CELL); i++) for (let j = Math.floor(Math.min(...zs) / CELL); j <= Math.floor(Math.max(...zs) / CELL); j++) { const k = `${i},${j}`, l = this.houses.get(k); if (l) l.push(b); else this.houses.set(k, [b]); } }
   }
-  /** A road or an open junction at about this height covers the spot. */
-  paved(x: number, z: number, up: number, margin: number): boolean { return this.all.at(x, z, margin).some(h => Math.abs(h.y - up) < 3.5) || !!this.all.boxes?.at(x, z, up, margin); }
+  /** A road or an open junction covers the spot: at its height, too low above it for the pole to stand under, or in an open cutting below. Roads in tunnels don't matter. */
+  paved(x: number, z: number, up: number, margin: number): boolean { return this.all.at(x, z, margin).some(h => h.y - up < 4.8 && (h.y - up > -3 || !(h.strip.flags[h.i] & FLAG.roof))) || !!this.all.boxes?.at(x, z, up, margin); }
   housed(x: number, z: number): boolean { return !!this.houses.get(`${Math.floor(x / CELL)},${Math.floor(z / CELL)}`)?.some(b => inside(b.ring, x, z)); }
   private wet(x: number, z: number): boolean { const a = Math.floor(x / SQUARE), b = Math.floor(z / SQUARE), t = this.tiles.get(`${a}_${b}`); return !!t && t.cover[Math.floor((z - b * SQUARE) / COVER) * ACROSS + Math.floor((x - a * SQUARE) / COVER)] === LAND.water; }
   /** The street a stop belongs to, the side it is on, and where it is along it: as the game has always chosen it. */
