@@ -13,6 +13,8 @@ export class ChaseCamera {
   private at = new THREE.Vector3(); private to = new THREE.Vector3();
   /** The vehicle being followed, in metres: a bus needs the camera further back and higher than a saloon. */
   size = { length: 4.6, height: 1.45 };
+  /** Moves a chase-camera spot (near and far views) out of anything solid: from is above the vehicle at the camera's height, to is where it would stand. The game's own walls and doors belong here, not in the camera. */
+  guard: ((from: THREE.Vector3, to: THREE.Vector3) => void) | null = null;
   snap() { this.fresh = true; }
   /** The main menu's view: ahead of the car over the lane line on its right, swaying a little, so traffic passes close on either side. The car is right of centre, clear of the menu. */
   pose(p: THREE.Vector3, facing: number, seconds: number, height: number) {
@@ -34,6 +36,7 @@ export class ChaseCamera {
     else if (bonnet) { const b = facing + look + this.turned * Math.PI; this.camera.position.set(p.x - Math.sin(b) * nose, p.y + up, p.z - Math.cos(b) * nose); this.camera.lookAt(p.x - Math.sin(b) * 20, p.y + 0.5, p.z - Math.cos(b) * 20); }
     else {
     this.camera.position.set(p.x + Math.sin(a) * back, this.height + up, p.z + Math.cos(a) * back);
+    if (this.guard) this.guard(this.to.set(p.x, this.height + up, p.z), this.camera.position);
     this.camera.lookAt(p.x - Math.sin(a) * (3 + speed * 0.12), this.height + 0.75, p.z - Math.cos(a) * (3 + speed * 0.12)); }
     const fov = 60 + Math.min(speed, 80) * 0.17; if (Math.abs(fov - this.camera.fov) > 0.05) { this.camera.fov = fov; this.camera.updateProjectionMatrix(); }
   }
