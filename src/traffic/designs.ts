@@ -51,7 +51,7 @@ export const DESIGNS: Design[] = [
     front: [P(0.4, 0.83, 0.69, 0.77, 'head'), M(0.4, 0.7, 0.74, 'black'), M(0.52, 0.27, 0.55, 'black'), P(0.6, 0.78, 0.32, 0.46, 'black'), M(0.26, 0.42, 0.53, 'plate', 0.02)],
     rear: [P(0.4, 0.83, 0.84, 0.95, 'tail'), M(0.26, 0.64, 0.76, 'plate'), M(0.72, 0.28, 0.38, 'black')] } },
   // Honda Civic (FB body, with the later turbo engine)
-  { id: 'cyvic', name: 'Honta Cyvic', group: 'saloon', power: 'petrol', weight: 1.0, body: { type: 'car', L: 4.525, W: 1.755, H: 1.435, wb: 2.67, fo: 0.93, r: 0.316,
+  { id: 'cyvic', name: 'Honta Cyvic', group: 'saloon', power: 'petrol', weight: 0.1, body: { type: 'car', L: 4.525, W: 1.755, H: 1.435, wb: 2.67, fo: 0.93, r: 0.316,
     top: [[0, 0.58], [0.02, 0.66], [0.07, 0.72], [0.2, 0.8], [0.33, 0.9], [0.55, 0.95], [0.8, 0.99], [0.9, 1.0], [0.97, 0.98], [1, 0.94]],
     roof: [[0.33, 0], [0.4, 1.197], [0.48, 1.41], [0.58, 1.435], [0.66, 1.41], [0.78, 1.197], [0.88, 0]], s: 0.48, e: 0.66, windows: [[0.4, 0.56], [0.575, 0.77]],
     front: [P(0.38, 0.86, 0.66, 0.72, 'head'), M(0.38, 0.6, 0.7, 'black'), M(0.5, 0.3, 0.46, 'black'), P(0.62, 0.82, 0.33, 0.45, 'black'), M(0.26, 0.47, 0.58, 'plate', 0.02)],
@@ -107,7 +107,7 @@ export const DESIGNS: Design[] = [
 
   // ---------- SUVs and crossovers ----------
   // Honda Vezel / HR-V (RV): body-colour slats in the grille and a light bar across the tail
-  { id: 'vesel', name: 'Honta Vesel', group: 'suv', power: 'hybrid', weight: 1.5, body: { type: 'car', L: 4.295, W: 1.77, H: 1.605, wb: 2.61, fo: 0.9, r: 0.335, low: 0.3, cladding: true,
+  { id: 'vesel', name: 'Honta Vesel', group: 'suv', power: 'petrol', weight: 0.43, body: { type: 'car', L: 4.295, W: 1.77, H: 1.605, wb: 2.61, fo: 0.9, r: 0.335, low: 0.3, cladding: true,
     top: [[0, 0.68], [0.02, 0.76], [0.06, 0.83], [0.18, 0.92], [0.29, 1.02], [0.55, 1.04], [0.82, 1.07], [0.94, 1.06], [1, 1.02]],
     roof: [[0.28, 0], [0.36, 1.312], [0.46, 1.575], [0.56, 1.605], [0.72, 1.565], [0.84, 1.413], [0.95, 0]], s: 0.46, e: 0.8, windows: [[0.36, 0.55], [0.565, 0.74]],
     front: [M(0.5, 0.62, 0.8, 'black'), M(0.48, 0.66, 0.68, 'paint', 0.02), M(0.48, 0.72, 0.74, 'paint', 0.02), P(0.5, 0.86, 0.76, 0.83, 'head'), M(0.5, 0.34, 0.5, 'black'), M(0.24, 0.48, 0.58, 'plate', 0.025)],
@@ -476,6 +476,10 @@ DESIGNS.push(
   // Two generations of one model share its weight as the fleet workbook shares it out
   like('aldis', { id: 'aldis170', name: 'Doyoda Aldis Mk11', power: 'petrol', weight: 0.55 }, { L: 4.62, W: 1.775, H: 1.46, wb: 2.7, fo: 0.88, r: 0.32 }),
   like('hyace', { id: 'hyace300', name: 'Doyoda Hyace Mk6', weight: 0.7 }, { L: 5.265, W: 1.95, H: 1.99, wb: 3.21, fo: 0.87, r: 0.355 }),
+  like('cyvic', { id: 'cyvicfe', name: 'Honta Cyvic Mk11', weight: 0.54 }, { L: 4.681, W: 1.802, H: 1.415, wb: 2.735, fo: 0.95, r: 0.325 }),
+  like('cyvic', { id: 'cyvicfc', name: 'Honta Cyvic Mk10', weight: 0.36 }, { L: 4.63, W: 1.799, H: 1.416, wb: 2.7, fo: 0.91, r: 0.325 }),
+  like('vesel', { id: 'vesel2', name: 'Honta Vesel Mk2', power: 'hybrid', weight: 1.07 }, { L: 4.34, W: 1.79, H: 1.59, wb: 2.61, fo: 0.86, r: 0.34 }),
+  like('harryer', { id: 'krv', name: 'Honta KR-V', power: 'petrol', weight: 0.43 }, { L: 4.623, W: 1.855, H: 1.679, wb: 2.662, fo: 0.95, r: 0.36 }),
   // Met only as taxis: a weight of 0 keeps them out of the other traffic
   like('pryus', { id: 'pryus50', name: 'Doyoda Pryus Mk4' }, { L: 4.54, W: 1.76, H: 1.47, wb: 2.7, fo: 0.95, r: 0.325 }),
   like('pryus', { id: 'ioneq', name: 'Hyunday Ioneq' }, { L: 4.47, W: 1.82, H: 1.45, wb: 2.7, fo: 0.88, r: 0.318 }),

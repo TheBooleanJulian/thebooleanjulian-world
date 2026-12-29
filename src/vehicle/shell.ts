@@ -32,6 +32,10 @@ export const SHELLS: Record<string, Fit> = {
   hyace: { url: '/models/hyace.glb', front: [0.7, 1.03], rear: [0.86, 1.2], white: [0.86, 0.95], lamps: 0.455, fold: 1.05, ad: [0.5, 1.6, 1.2, 0.952, 0.922] },
   hyace300: { url: '/models/hyace300.glb', front: [0.8, 1.03], rear: [0.89, 1.15], white: [0.89, 0.93], lamps: 0.375, fold: 0.99, ad: [0.5, 1.6, 1.08, 0.975, 0.935] },
   hylux: { url: '/models/hylux.glb', front: [0.8, 1.01], rear: [0.79, 1.14], white: [0.757, 0.97], lamps: 0.385, fold: 1.08, drops: true },
+  cyvicfe: { url: '/models/cyvicfe.glb', front: [0.76, 0.725], rear: [0.79, 0.82], white: [0.69, 0.81], lamps: 0.045, fold: 0.68 },
+  cyvicfc: { url: '/models/cyvicfc.glb', front: [0.78, 0.71], rear: [0.76, 0.96], white: [0.66, 0.87], lamps: 0.025, fold: 0.66 },
+  vesel2: { url: '/models/vesel2.glb', front: [0.74, 0.87], rear: [0.74, 1.0], white: [0.55, 0.97], lamps: 0.2, fold: 0.83 },
+  krv: { url: '/models/krv.glb', front: [0.74, 0.93], rear: [0.76, 1.12], white: [0.55, 1.095], lamps: 0.26, fold: 0.88 },
   latytude: { url: '/models/latytude.glb', front: [0.8, 0.75], rear: [0.76, 0.945], white: [0.75, 0.888], lamps: 0.075, fold: 0.74 },
 };
 
