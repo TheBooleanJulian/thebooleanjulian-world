@@ -1,6 +1,6 @@
 import * as THREE from 'three';
 import { LEG, LEG_PARS } from './pedals.ts';
-import { build, buildTrailer, type Panel, type Shape } from './bodies.ts';
+import { advert, build, buildTrailer, type Panel, type Shape } from './bodies.ts';
 import { CONTAINERS, DESIGNS, TRAILERS, type Design, type Group } from './designs.ts';
 import type { Vehicle } from './traffic.ts';
 import { at, tube } from './round.ts';
@@ -183,7 +183,7 @@ export class Fleet {
   }
   /** Draws every vehicle of a model from its Blender body from now on. */
   wear(d: Design, scene: THREE.Object3D) {
-    const set = this.sets.get(d); if (!set || set.worn) return; const { shape, map, roof } = shellShape(scene), old = [set.far, set.near];
+    const set = this.sets.get(d); if (!set || set.worn) return; const { shape, map, roof } = shellShape(scene), old = [set.far, set.near], ad = SHELLS[d.id]?.ad; if (ad) shape.ad = advert(...ad);
     set.far = this.kit(shape, set.far.paint.instanceMatrix.count, map); set.near = null; set.worn = true; set.roof = roof; this.wanted.delete(d);
     for (const k of old) for (const m of k?.meshes ?? []) { this.group.remove(m); m.geometry.dispose(); m.dispose(); }
   }

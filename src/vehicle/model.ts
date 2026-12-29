@@ -249,7 +249,7 @@ this.sideMirror(x, base, W, body, trim, dark, amber);
       this.panels.push({ g, first: Float32Array.from((g.attributes.position as THREE.BufferAttribute).array), push: new Float32Array(g.attributes.position.count * 3), deep: own.name === 'Mechanical' && name !== 'Boot_Lid' && !name.startsWith('Bumper'), from }); }); return out; };
     for (const n of ['Body', 'Glass', 'Trim', 'Lights_Front', 'Lights_Rear', 'Underside', 'Underside_Detail']) take(n);
     this.bumpers = ['Front', 'Rear'].map(n => ({ parts: take(`Bumper_${n}`), behind: take(`Behind_${n}`), off: false }));
-    for (const [name, bays, most] of [['Bonnet', ['Engine_Bay', 'Engine'], 0.34], ['Boot_Lid', ['Boot_Bay'], -0.6]] as const) { const at = new THREE.Vector3().setFromMatrixPosition(home.clone().multiply(root.getObjectByName(name)!.matrixWorld)); at.y += base; const hinge = new THREE.Group(); hinge.position.copy(at); this.group.add(hinge); take(name, hinge, at); this.lids.push({ hinge, under: bays.flatMap(b => take(b)), most, open: 0, off: false }); }
+    for (const [name, bays, most] of [['Bonnet', ['Engine_Bay', 'Engine'], 0.34], ['Boot_Lid', ['Boot_Bay'], fit.drops ? 1.1 : -0.6]] as const) { const at = new THREE.Vector3().setFromMatrixPosition(home.clone().multiply(root.getObjectByName(name)!.matrixWorld)); at.y += base; const hinge = new THREE.Group(); hinge.position.copy(at); this.group.add(hinge); take(name, hinge, at); this.lids.push({ hinge, under: bays.flatMap(b => take(b)), most, open: 0, off: false }); }
     this.motor = take('Engine_Hybrid');
     // The mirrors with a picture in them stay the ones built in code, moved to where this body has its own: the Aldis's are where they already were.
     (['L', 'R'] as const).forEach((n, k) => { const mark = root.getObjectByName(`Mirror_${n}`), m = this.mirrors[k]; if (!mark) return; const by = new THREE.Vector3().setFromMatrixPosition(home.clone().multiply(mark.matrixWorld)).sub(new THREE.Vector3(k ? 0.8 : -0.8, 0.93, -0.74)); if (by.lengthSq() < 1e-6) return;
@@ -294,7 +294,7 @@ this.sideMirror(x, base, W, body, trim, dark, amber);
     l.off = true; l.open ||= l.most; l.hinge.rotation.x = l.open; l.hinge.updateMatrix(); const parts = l.hinge.children as THREE.Mesh[], piece = this.loosen(parts, l.hinge.matrix); l.hinge.visible = false; this.peek(); return piece;
   }
   /** For the garage and pictures: opens a lid by hand, 0 shut to 1 wide. */
-  lift(k: 0 | 1, how: number) { const l = this.lids[k]; if (!l || l.off) return; l.open = how * (k ? -1.2 : 1); l.hinge.rotation.x = l.open; this.peek(); }
+  lift(k: 0 | 1, how: number) { const l = this.lids[k]; if (!l || l.off) return; l.open = how * (k ? (l.most > 0 ? 1.5 : -1.2) : 1); l.hinge.rotation.x = l.open; this.peek(); }
   /** Copies of these parts, as dented as they are now, centred on their own middle. */
   private loosen(parts: THREE.Mesh[], by = new THREE.Matrix4()) {
     const look = new THREE.Group(), box = new THREE.Box3(); for (const m of parts) { const g = m.geometry.clone(); m.updateMatrix(); g.applyMatrix4(m.matrix).applyMatrix4(by); g.computeBoundingBox(); box.union(g.boundingBox!); const o = new THREE.Mesh(g, m.material === this.amber[0] || m.material === this.amber[1] ? this.amber[0].clone() : m.material); o.castShadow = true; look.add(o); }
