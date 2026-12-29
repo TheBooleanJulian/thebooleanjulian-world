@@ -7,6 +7,7 @@ import { matt } from '../core/surface.ts';
 import type { Stop } from './mapfile.ts';
 import { BACKS, FRONT, POLE, SIZES, type Kind, type Sited, spotOf } from './stops.ts';
 import type { Post, Shape } from './solids.ts';
+import { StopBoards } from './stopboards.ts';
 
 /** How near a stop is drawn in full, how far it is drawn at all, and how far the player moves before that is looked at again. */
 export const NEAR = 150, FAR = 900, MOVE = 20;
@@ -59,19 +60,20 @@ export function paving(p: Sited): Shape {
 export function standing(p: Sited, ox: number, oz: number, u = 0, v = 0): THREE.Matrix4 { const c = Math.cos(p.yaw), s = Math.sin(p.yaw), [x, z] = spotOf(p, u, v); return new THREE.Matrix4().set(c, 0, s, x - ox, p.slope, 1, 0, p.y + p.slope * u, -s, 0, c, z - oz, 0, 0, 0, 1); }
 
 export class BusStops {
-  readonly group = new THREE.Group(); private live = new Map<string, Stop[]>(); private shapes: StopShapes | null = null; private asked = false; private dirty = true; private ax = NaN; private az = NaN; private reach = 0; private mat: THREE.Material | null = null;
+  readonly group = new THREE.Group(); private live = new Map<string, Stop[]>(); private shapes: StopShapes | null = null; private asked = false; private dirty = true; private ax = NaN; private az = NaN; private reach = 0; private mat: THREE.Material | null = null; private words: StopBoards | null = null;
   private glass = new THREE.MeshLambertMaterial({ color: 0x2a2f36, transparent: true, opacity: 0.45, side: THREE.DoubleSide, depthWrite: false }); private meshes = new Map<string, THREE.InstancedMesh>();
   /** How many stops are drawn in full and as plain boxes now. */ shown = { near: 0, far: 0 };
   add(key: string, stops: Stop[]) { this.live.set(key, stops.filter(o => o.at)); this.dirty = true; }
   drop(key: string) { if (this.live.delete(key)) this.dirty = true; }
   /** Puts the models on. Called by itself when the first stop is near; a test gives them straight. */
-  wear(s: StopShapes) { this.shapes = s; this.mat = stopMaterial(s.map); this.dirty = true; }
+  wear(s: StopShapes) { this.shapes = s; this.mat = stopMaterial(s.map); this.dirty = true; if (this.words) this.group.parent?.remove(this.words.group); this.words = new StopBoards(s.boards, DISPLAY, stopMaterial); this.group.parent?.add(this.words.group); }
   private fill(name: string, geo: THREE.BufferGeometry | null, mat: THREE.Material, list: THREE.Matrix4[], shadow: boolean) {
     let m = this.meshes.get(name); if (!geo) return; if (!m || m.instanceMatrix.count < list.length) { if (!list.length) return; if (m) { this.group.remove(m); m.dispose(); } m = new THREE.InstancedMesh(geo, mat, Math.ceil(list.length / 32) * 32); m.frustumCulled = false; /* what is near is mostly in view, and what is far is a few boxes */ m.castShadow = shadow; m.receiveShadow = shadow; this.meshes.set(name, m); this.group.add(m); }
     list.forEach((x, i) => m!.setMatrixAt(i, x)); m.count = list.length; m.visible = list.length > 0; m.instanceMatrix.needsUpdate = true;
   }
   update(x: number, z: number, draw: number) {
     if (!this.live.size && !this.dirty) return; if (!this.shapes) { if (!this.asked && this.live.size) { this.asked = true; loadStops().then(s => this.wear(s), e => { console.warn('The bus stops did not load; trying again', e); setTimeout(() => { this.asked = false; }, 5000); }); } return; }
+    this.words?.update(x, z, this.live.values(), standing, this.dirty);
     if (!this.dirty && draw === this.reach && Math.hypot(x - this.ax, z - this.az) < MOVE) return; this.dirty = false; this.ax = x; this.az = z; this.reach = draw; this.group.position.set(x, 0, z);
     const near: Record<string, THREE.Matrix4[]> = {}, far: Record<string, THREE.Matrix4[]> = {}, screens: THREE.Matrix4[] = [], most = Math.min(draw, FAR); for (const k of KEYS) { near[k] = []; far[k] = []; } this.shown.near = this.shown.far = 0;
     for (const l of this.live.values()) for (const o of l) { const p = o.at!, d = Math.hypot(p.x - x, p.z - z); if (d > most) continue; if (d < NEAR) { near[p.kind].push(standing(p, x, z)); this.shown.near++; if (p.display) screens.push(standing(p, x, z, ...DISPLAY[p.kind]!)); } else { far[p.kind].push(standing(p, x, z)); this.shown.far++; } }

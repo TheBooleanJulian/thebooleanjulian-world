@@ -4,6 +4,7 @@ import { test } from 'node:test';
 import RAPIER from '@dimforge/rapier3d-compat';
 import { bays, type ParkingFile } from '../src/game/parking.ts';
 import { NEAR, paving, solidsOf, standing } from '../src/game/busstops.ts';
+import { FROM, paint, servicesAt } from '../src/game/stopboards.ts';
 import { Solids } from '../src/game/solids.ts';
 import { BACKS, FRONT, POLE, SIZES, site, type Kind, type Sited, spotOf, type StopFile } from '../src/game/stops.ts';
 import { streetStrip } from '../src/game/streets.ts';
@@ -50,6 +51,11 @@ test('buses pull up with their nose at the pole and never touch a stop', t => {
       for (const o of near) { const p = o.at!; if (Math.hypot(p.x - c.x, p.z - c.z) > 20) continue; checks++; for (const [u, v] of [...spots(p.kind), [POLE[p.kind], 1.49] as [number, number]]) { const [x, z] = spotOf(p, u, Math.min(v, 1.5)), dx = x - c.x, dz = z - c.z, along = Math.abs(dx * fx + dz * fz) - c.length / 2, across = Math.abs(dx * -fz + dz * fx) - c.width / 2 - 0.2; closest = Math.min(closest, Math.max(along, across)); } const [px, pz] = spotOf(p, POLE[p.kind], 0.84); mine = Math.min(mine, Math.abs((px - c.x) * fx + (pz - c.z) * fz - c.length / 2)); }
       if (h && was.get(c) !== h) { was.set(c, h); served++; gaps.push(mine); } } }
   gaps.sort((a, b) => a - b); t.diagnostic(`${served} halts; nose to pole: middle ${gaps[gaps.length >> 1]?.toFixed(1)} m, most ${gaps[gaps.length - 1]?.toFixed(1)} m; closest a bus with its mirrors came to a stop: ${closest.toFixed(2)} m (${checks} looks)`); assert.ok(served > 5); assert.ok(closest > 0.05); assert.ok(gaps[gaps.length >> 1] < 4);
+});
+test('the boards carry the stop\'s own name, code and services', () => {
+  new Buses(json('buses.json') as BusFile, net.strips); const o = placed.find(q => servicesAt(q.at!).length > 14)!, list = servicesAt(o.at!), said: string[] = [], pen = new Proxy({}, { get: (_, k) => k === 'fillText' ? (t: string, x: number, y: number) => { assert.ok(Number.isFinite(x) && Number.isFinite(y)); said.push(t); } : () => {}, set: () => true }) as CanvasRenderingContext2D; paint(pen, o, list, '13:00');
+  assert.ok(said.filter(t => t === o.code).length >= 4 && said.filter(t => t === o.name).length >= 4); for (const q of list.slice(0, 6)) assert.ok(said.includes(q.no) && said.includes(q.to)); assert.equal(new Set(list.map(q => q.no)).size, list.length); assert.ok(said.some(t => t.startsWith('+'))); assert.doesNotThrow(() => paint(pen, { name: '', code: '' }, [], '22:00'));
+  const py = readFileSync(new URL('../models/bus_stop/build_bus_stop.py', import.meta.url), 'utf8'); for (const [k, r] of Object.entries(FROM)) assert.ok(py.includes(`'${k}': (${r.join(', ')})`), `${k} has moved in the picture`);
 });
 test('the models keep to their budget, and every stop near or far has a shape', () => {
   const f = readFileSync(new URL('../public/models/bus_stop.glb', import.meta.url)), j = JSON.parse(f.toString('utf8', 20, 20 + f.readUInt32LE(12))) as { nodes: { name: string; mesh?: number }[]; meshes: { primitives: { indices: number }[] }[]; accessors: { count: number }[]; images: unknown[] };
