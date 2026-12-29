@@ -1,10 +1,10 @@
-"""Builds the two bus stops, and writes bus_stop.blend and bus_stop.glb next to this file.
+"""Builds the two bus stops and the arrival display that some have, and writes bus_stop.blend and bus_stop.glb next to this file.
 
     blender --background --factory-startup --python models/bus_stop/build_bus_stop.py
 
 Points are given the way the game counts them: x to the right as seen from the road, y up, z towards the road, 0 on the paving. Buses drive
 towards +x, so the pole stands at that end. Under each root (Flat, Curved) every part is its own mesh, and all but the glass and the lamps
-share one picture. No company's name, logo or advert: the plate on the pole has a plain gold diamond.
+share one picture. Boards are the faces with the stop's own words, apart so that the game can lay a real stop's over them. No company's name, logo or advert: the plate on the pole has a plain gold diamond.
 """
 import math
 import os
@@ -17,7 +17,7 @@ TEX, FINE = 1024, 2  # the picture is drawn FINE times larger and shrunk, for sm
 SWATCHES = {'body': 'E6E8EB', 'trim': '8A8F96', 'seat': 'B0B4B9', 'warning': 'FFC400', 'sign': '00D8E8', 'dark': '2A2F36', 'blue': '1C9AD6', 'green': '1F7A6B', 'under': 'D5D8DB', 'stone': 'A9A69D'}
 # Where each drawing sits in the picture: left, top, width, height in pixels.
 REGIONS = {'bollard': (0, 0, 320, 256), 'bus': (328, 0, 200, 240), 'diamond': (536, 0, 240, 180), 'route': (784, 0, 240, 240), 'board': (0, 264, 384, 320),
-           'info': (392, 264, 144, 368), 'seat': (544, 264, 480, 96), 'roof': (544, 368, 480, 176), 'name': (0, 640, 1024, 112), 'paving': (0, 760, 1024, 200)}
+           'info': (392, 264, 144, 368), 'seat': (544, 264, 480, 96), 'roof': (544, 368, 480, 176), 'name': (0, 640, 776, 92), 'paving': (0, 760, 776, 200), 'screen': (784, 552, 240, 408)}
 
 
 def rgb(hexa): return np.array([int(hexa[i:i + 2], 16) / 255 for i in (0, 2, 4)])
@@ -95,37 +95,76 @@ def draw():
     s.rect(8, 132, 224, 100, 'F4F6F7')
     for x in (82, 157): s.rect(x, 132, 2, 100, 'B8C2C8')
     s.rect(8, 181, 224, 2, 'B8C2C8')
-    # The notice board: a frame, a turquoise heading, a street map and lines of small print.
-    s.region('board').rect(0, 0, 384, 320, '8A8F96')
-    s.rect(12, 12, 360, 296, 'F1F4F5')
-    s.rect(12, 12, 360, 34, '1C8FA8')
-    s.text('BUS SERVICES', 24, 37, 16, 'FFFFFF')
-    s.rect(24, 58, 210, 150, 'DDEBE0')
-    for a, b, c, d in ((24, 100, 234, 116), (24, 170, 234, 160), (80, 58, 96, 208), (170, 58, 150, 208)):
-        flat = abs(c - a) > abs(d - b)
-        s.poly([(a, b - 4), (c, d - 4), (c, d + 4), (a, b + 4)] if flat else [(a - 4, b), (a + 4, b), (c + 4, d), (c - 4, d)], 'FFFFFF')
-    s.rect(116, 122, 14, 14, 'FFC400', 5)
-    for i in range(9): s.rect(248, 60 + i * 17, 112 - (i * 37) % 40, 6, 'A9B4BB')
-    for i in range(5):
-        s.rect(24, 222 + i * 16, 336, 13, 'CFE6EE' if i % 2 else 'E3EDF1')
-        for k in range(6): s.rect(32 + k * 55, 226 + i * 16, 30, 5, '8DA3AE')
-    # The tall panel on the pole.
+    # The board of bus services: a dark heading, a block for each service with its stops in columns, a list at the side and a coloured strip at the foot.
+    green = '86D64B'
+    s.region('board').rect(0, 0, 384, 320, '5E6469')
+    s.rect(10, 10, 364, 300, 'F1F4F5')
+    s.rect(10, 10, 364, 30, '1D3B45')
+    s.text('Bus Stop', 20, 32, 15, 'FFFFFF')
+    s.text('BUS SERVICES', 364, 31, 12, 'A9D7D2', 'RIGHT')
+    for i, no in enumerate(('7', '14', '28', '66', '105', '153')):
+        x, y = 18 + i % 2 * 139, 48 + i // 2 * 72
+        s.rect(x, y, 132, 66, 'FFFFFF')
+        s.rect(x, y, 40, 16, green)
+        s.text(no, x + 20, y + 13, 10, '14202A', 'CENTER')
+        s.rect(x + 44, y + 5, 60, 6, '3D4C55')
+        for c in range(3):
+            s.rect(x + 3 + c * 44, y + 20, 2, 44, ('E0A21B', '3A8FC4', 'C9508E')[(i + c) % 3])
+            for k in range(6 if c < 2 else 4 - i % 3): s.rect(x + 8 + c * 44, y + 21 + k * 7.4, 32 - (i * 7 + k * 11 + c * 5) % 14, 3, '8C989F')
+    for i in range(14):
+        s.rect(300, 48 + i * 15, 24, 12, green)
+        s.rect(328, 51 + i * 15, 38 - (i * 13) % 16, 5, '8C989F')
+    for i, h in enumerate(('F2C230', green, '3AA6B9')):
+        s.rect(18, 266 + i * 13, 348, 11, h)
+        for k in range(24): s.rect(24 + k * 14.2, 269 + i * 13, 8, 5, 'F6F8F8')
+    # The tall panel on the pole: a pale sheet of timetables in a grey frame.
     s.region('info').rect(0, 0, 144, 368, '8A8F96')
-    s.rect(14, 14, 116, 340, 'F7F9FA')
-    s.rect(14, 14, 116, 26, '1C9AD6')
-    for i in range(14): s.rect(26, 58 + i * 20, 92 - (i * 29) % 34, 6, 'C3CCD2')
+    s.rect(12, 12, 120, 344, 'E9F1EC')
+    for i, y in enumerate((22, 132, 242)):
+        s.rect(20, y, 34, 13, green)
+        s.rect(60, y + 4, 56 - i * 9, 5, '3D4C55')
+        for k in range(10): s.rect(20, y + 21 + k * 8, 104 - (i * 17 + k * 23) % 38, 3, 'A3B1AC')
+    # The arrival display: the stop, what is just coming, then each service with its minutes and where it goes.
+    s.region('screen').rect(0, 0, 240, 408, '2B2F31')
+    s.rect(8, 8, 172, 24, '8FCBBB', 4)
+    s.rect(8, 8, 50, 24, '14949B', 4)
+    s.text('04', 33, 25, 11, 'FFFFFF', 'CENTER')
+    s.text('BUS STOP', 64, 25, 11, '12383C')
+    s.text('17:32', 232, 26, 13, 'FFFFFF', 'RIGHT')
+    s.rect(8, 40, 100, 15, 'EDEFEF', 3)
+    s.text('INCOMING BUSES', 13, 51, 7.5, '23282A')
+    s.rect(8, 53, 224, 52, 'C9CFCF', 4)
+    s.rect(9.5, 54.5, 221, 49, '2B2F31', 3)
+    for i, no in enumerate(('7', '28', '66', '153')):
+        x = 16 + i * 53
+        s.text('Arr', x + 24, 72, 9, 'FFFFFF', 'CENTER')
+        s.poly([(x, 89), (x + 6, 78), (x + 47, 78), (x + 47, 100), (x + 6, 100)], green)
+        s.text(no, x + 27, 94, 10, '14202A', 'CENTER')
+    for t, x in (('SERVICE', 10), ('ARR (min)', 72), ('NEXT', 122), ('DESTINATION', 166)): s.text(t, x, 119, 6, 'C9CFCF')
+    for i, (no, a, b) in enumerate((('7', 'Arr', '9'), ('14', '4', '15'), ('28', 'Arr', '11'), ('66', 'Arr', '8'), ('105', '7', '19'), ('153', 'Arr', '12'), ('170', '12', '24'))):
+        y = 124 + i * 38
+        s.rect(8, y, 224, 35, '565B5D' if i % 2 else '3E4345', 3)
+        s.rect(8, y, 56, 35, green, 3)
+        s.text(no, 36, y + 24, 14, '14202A', 'CENTER')
+        s.text(a, 72, y + 24, 14 if a != 'Arr' else 12, 'FFFFFF')
+        s.text(b, 122, y + 24, 14, 'FFFFFF')
+        s.rect(166, y + 9, 56 - i * 11 % 20, 5, 'FFFFFF')
+        s.rect(166, y + 21, 44 - i * 7 % 18, 4, 'AEB6B6')
+    for i, h in enumerate(('56C486', 'F2C230', 'E2574C')):
+        s.rect(20 + i * 74, 394, 4, 10, h)
+        s.rect(28 + i * 74, 397, 40, 4, 'AEB6B6')
     # Seat slats, the roof's panels, the name board and the paving with the yellow line.
     s.region('seat').rect(0, 0, 480, 96, 'B0B4B9')
     for i in range(1, 6): s.rect(0, i * 16 - 2, 480, 4, '959AA0')
     s.region('roof').rect(0, 0, 480, 176, 'E6E8EB')
     for i in range(1, 6): s.rect(i * 80 - 1, 0, 2, 176, 'BFC3C8')
     s.rect(0, 87, 480, 2, 'CBCFD3')
-    s.region('name').rect(0, 0, 1024, 112, '1F7A6B')
-    s.text('Bus Stop', 28, 78, 48, 'FFFFFF')
-    s.text('B04', 996, 78, 48, 'FFFFFF', 'RIGHT')
-    s.region('paving').rect(0, 0, 1024, 200, '74777A')
+    s.region('name').rect(0, 0, 776, 92, '1F7A6B')
+    s.text('Bus Stop', 24, 64, 38, 'FFFFFF')
+    s.text('B04', 752, 64, 38, 'FFFFFF', 'RIGHT')
+    s.region('paving').rect(0, 0, 776, 200, '74777A')
     s.speckle('paving', .012, 7)
-    for i in range(1, 4): s.rect(i * 256 - 1, 0, 3, 200, '5E6164')
+    for i in range(1, 4): s.rect(i * 194 - 1, 0, 2, 200, '5E6164')
     for i, h in enumerate(SWATCHES.values()):
         s.x, s.y, s.w, s.h = i * 40, 968, 40, 56
         s.rect(0, 0, 40, 56, h)
@@ -222,14 +261,25 @@ def bench(p, x, arms, long=1.4, z=-.3):
             p.face(q, 'dark'); p.face(q[::-1], 'dark')
 
 
-def pole(p, x, z=.84):
-    """The signs face along the road, towards whoever comes; the tall panel faces the road."""
+def pole(p, words, x, z=.84):
+    """The signs and the tall panel under them all face along the road, towards whoever comes."""
     p.box(x - .13, x + .13, 0, .03, z - .13, z + .13, 'trim', leave=('foot',))
     p.tube(x, z, 6, [(.045, .03), (.045, 2.62)], ['trim'])
     p.box(x - .02, x + .02, 2.62, 3.2, z - .24, z + .24, 'blue', left=region('bus'), right=region('bus'))
     p.box(x - .02, x + .02, 2.13, 2.58, z + .05, z + .65, 'sign', left=region('diamond'), right=region('diamond'))
-    p.box(x - .02, x + .02, 1.98, 2.58, z - .65, z - .05, 'blue', left=region('route'), right=region('route'))
-    p.box(x - .2, x + .2, .85, 1.85, z - .06, z + .09, 'trim', front=region('info'), back=region('info'))
+    p.box(x - .02, x + .02, 1.98, 2.58, z - .65, z - .05, 'blue', leave=('left', 'right'))
+    sides(words, x - .02, x + .02, 1.98, 2.58, z - .65, z - .05, 'route')
+    w, d, y = .21, .07, 1.82  # the panel round the pole, and its cap: a little wider, sloping to a flat top
+    p.box(x - d, x + d, .62, y, z - w, z + w, 'trim', leave=('top',), left=region('info'), right=region('info'))
+    q = lambda k, h: [(x - d - k, h, z + w + k), (x + d + k, h, z + w + k), (x + d + k, h, z - w - k), (x - d - k, h, z - w - k)]
+    a, b = q(.02, y), q(-.035, y + .06)
+    for i in range(4): p.face([a[i], a[(i + 1) % 4], b[(i + 1) % 4], b[i]], 'seat')
+    p.face(b, 'seat')
+
+
+def sides(p, x0, x1, y0, y1, z0, z1, drawing):
+    """The same drawing on the left and the right of a plate."""
+    p.box(x0, x1, y0, y1, z0, z1, 'trim', leave=('front', 'back', 'top', 'foot'), left=region(drawing), right=region(drawing))
 
 
 def pane(glass, frame, x0, x1, z):
@@ -237,11 +287,14 @@ def pane(glass, frame, x0, x1, z):
     for y in (.16, 2.0): frame.box(x0, x1, y, y + .04, z - .02, z + .02, 'trim', leave=('left', 'right', 'foot'))
 
 
-def notice(p, x, z, half=.57): p.box(x - half, x + half, 1.9 - half * 5 / 3, 1.9, z + .03, z + .08, 'trim', front=region('board'))
+def notice(p, words, x, z, half=.57):
+    box = (x - half, x + half, 1.9 - half * 5 / 3, 1.9, z + .03, z + .08)
+    p.box(*box, 'trim', leave=('front',))
+    words.box(*box, 'trim', leave=('back', 'left', 'right', 'top', 'foot'), front=region('board'))
 
 
 # ---- the two shelters ----
-def parts(): return {'Body': Part(), 'Roof': Part(), 'Columns': Part(), 'Glass': Part('Glass'), 'Seats': Part(), 'Bollards': Part(), 'Signage': Part(), 'Lights': Part('Light')}
+def parts(): return {'Body': Part(), 'Roof': Part(), 'Columns': Part(), 'Glass': Part('Glass'), 'Seats': Part(), 'Bollards': Part(), 'Signage': Part(), 'Boards': Part(), 'Lights': Part('Light')}
 
 
 def flat():
@@ -269,10 +322,10 @@ def flat():
         s['Lights'].face([at(x + a, z, sunk + .1) for a, z in ((.12, .3), (.72, .3), (.72, .42), (.12, .42))] if x < 1 else [at(x + a, z, sunk + .1) for a, z in ((-.72, .3), (-.12, .3), (-.12, .42), (-.72, .42))], 'body')
     for x in (-1.5, 1.5): s['Columns'].box(x - .045, x + .045, 0, 2.08, row - .045, row + .045, 'trim', leave=('foot',))
     for a, b in ((-2.93, -1.545), (.07, 1.455), (1.545, 2.93)): pane(s['Glass'], s['Columns'], a, b, row)
-    notice(s['Signage'], -2.24, row)
+    notice(s['Signage'], s['Boards'], -2.24, row)
     bench(s['Seats'], .76, True, 1.35); bench(s['Seats'], 2.24, False, 1.35)
     for x in (-3.45, -1.15, 1.15, 3.45): bollard(s['Bollards'], x)
-    pole(s['Signage'], 4.65)
+    pole(s['Signage'], s['Boards'], 4.65)
     pad(s['Body'], -4.0, 4.9)
     return s
 
@@ -309,7 +362,7 @@ def curved():
         s['Lights'].tube(x, row, 6, [(.075, 2.12), (.06, 2.28)], ['body'])
     for x in (-2.6, -1.5, -.4): s['Columns'].box(x - .035, x + .035, 0, 2.08, row - .035, row + .035, 'trim', leave=('foot',))
     for a, b in ((-2.565, -1.535), (-1.465, -.435)): pane(s['Glass'], s['Columns'], a, b, row)
-    notice(s['Signage'], -2.05, row, .5)
+    notice(s['Signage'], s['Boards'], -2.05, row, .5)
     bench(s['Seats'], -1.5, True); bench(s['Seats'], 1.5, False)
     # The road-name board, read from both ends of the road.
     x, z0, z1 = -half + .12, -.85, 1.2
@@ -318,14 +371,28 @@ def curved():
     q = lambda k: [(k, a, z0), (k, b, z1), (k, b + tall, z1), (k, a + tall, z0)]
     L, R = q(x - .025), q(x + .025)
     g = s['Signage']
-    g.face(L, region('name')); g.face([R[1], R[0], R[3], R[2]], region('name'))
+    for side in (L, [R[1], R[0], R[3], R[2]]): s['Boards'].face(side, region('name'))
     g.face([L[3], L[2], R[2], R[3]], 'body'); g.face([L[1], L[0], R[0], R[1]], 'trim')
     for k in (z0, z1): g.box(x - .04, x + .04, low(k) - .09, low(k) + tall + .03, k - .045, k + .045, 'body', leave=('foot',))
     # The bin, by the end where nobody boards.
     s['Body'].tube(-3.7, -.75, 8, [(.27, 0), (.27, .72), (.29, .74), (.2, .92)], ['seat', 'dark', 'dark'], 'dark')
     for x in (-3.75, -1.25, 1.25, 3.75): bollard(s['Bollards'], x)
-    pole(s['Signage'], 5.05)
+    pole(s['Signage'], s['Boards'], 5.05)
     pad(s['Body'], -4.4, 5.3)
+    return s
+
+
+def display():
+    """The arrival display: a dark unit on its own feet with a rounded top. Its middle is 0; the game puts it in the gap a shelter leaves for it."""
+    s = {'Body': Part(), 'Screen': Part()}
+    p, w, d = s['Body'], .43, .13
+    p.box(-w, w, 0, 2.08, -d, d, 'trim', leave=('foot', 'top'), front='dark')
+    p.face([(-w, 0, d + .004), (w, 0, d + .004), (w, .78, d + .004), (-w, .78, d + .004)], 'trim')
+    arc = [(d, 2.08), (d * .7, 2.17), (-d * .2, 2.21), (-d, 2.2)]
+    for (z, y), (Z, Y) in zip(arc, arc[1:]): p.face([(-w, y, z), (w, y, z), (w, Y, Z), (-w, Y, Z)], 'trim')
+    p.face([(w, 2.08, -d), (-w, 2.08, -d), (-w, 2.2, -d), (w, 2.2, -d)], 'trim')
+    for e in (-1, 1): p.face([(e * w, y, z) for z, y in (arc + [(-d, 2.08)])[::e]], 'trim')
+    s['Screen'].face([(-.33, .88, d + .006), (.33, .88, d + .006), (.33, 2.0, d + .006), (-.33, 2.0, d + .006)], region('screen'))
     return s
 
 
@@ -354,7 +421,7 @@ def materials(img):
 def main():
     bpy.ops.wm.read_factory_settings(use_empty=True)
     mats = materials(draw())
-    for name, make in (('Flat', flat), ('Curved', curved)):
+    for name, make in (('Flat', flat), ('Curved', curved), ('Display', display)):
         root = bpy.data.objects.new(name, None)
         bpy.context.collection.objects.link(root)
         made, total = make(), 0
