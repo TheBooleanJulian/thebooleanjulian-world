@@ -18,7 +18,9 @@ export type Power = 'petrol' | 'hybrid' | 'ev' | 'diesel' | 'none';
 export interface Design { id: string; name: string; group: Group; power: Power; weight: number; tints?: number[]; body: Body;
   /** A prime mover pulls a semi-trailer that bends behind it (TRAILERS). */
   trailer?: 20 | 40;
-  /** A sports car's own driving figures (sports.ts). */ sport?: Sport }
+  /** A sports car's own driving figures (sports.ts). */ sport?: Sport;
+  /** A service vehicle (police, army): weight 0 and never picked for ordinary traffic, kept for games that offer it as a ride. */
+  service?: true }
 
 const P = (x0: number, x1: number, y0: number, y1: number, c: Tone, d?: number): Panel => ({ x: [x0, x1], y: [y0, y1], c, d });
 /** A panel across the middle, w either side of the centre line. */
@@ -285,8 +287,9 @@ export const DESIGNS: Design[] = [
     roof: [[0.16, 0], [0.22, 1.6], [0.27, 2.1], [0.33, 2.36], [0.4, 2.6], [0.98, 2.6], [0.995, 2.5], [1, 0]], s: 0.36, e: 0.99, windows: [[0.21, 0.3]],
     front: [M(0.36, 0.72, 1.02, 'black'), M(0.34, 0.88, 0.9, 'chrome', 0.02), M(0.07, 0.84, 0.95, 'chrome', 0.03), P(0.38, 0.86, 0.9, 1.06, 'head'), M(0.9, 0.36, 0.62, 'dark'), M(0.24, 0.44, 0.54, 'plate', 0.03)],
     rear: [P(0.86, 0.98, 0.4, 1.1, 'tail'), M(0.9, 0.3, 0.4, 'dark'), M(0.26, 0.5, 0.62, 'plate')] } },
-  // The ambulance: the same van, as the ones here are, with a darkened window in the sliding door. The markings are the game's own, not any service's
-  { id: 'ambul', name: 'Merzedes-Bens Sprynter Ambulance', group: 'van', power: 'diesel', weight: 0.08, tints: [0xf2f2ee], body: { type: 'car', L: 5.93, W: 2.02, H: 2.6, wb: 3.665, fo: 0.95, r: 0.36, low: 0.32, plan: BOX, tumble: 0.08, slide: true, rescue: true, rim: 'silver',
+  // The ambulance: the same van, as the ones here are, with a darkened window in the sliding door. The markings are the game's own, not any service's.
+  // Its Blender body (shell.ts, sprynter_ambulance.glb) carries the same green and yellow livery painted into the picture, so it is not tinted.
+  { id: 'ambul', name: 'Merzedes-Bens Sprynter Ambulance', group: 'van', power: 'diesel', weight: 0.08, tints: [0xffffff], body: { type: 'car', L: 6.0, W: 2.0, H: 2.6, wb: 3.8, fo: 0.95, r: 0.365, low: 0.32, plan: BOX, tumble: 0.08, slide: true, rescue: true, rim: 'silver',
     top: [[0, 0.7], [0.02, 0.8], [0.05, 0.92], [0.12, 1.06], [0.17, 1.14], [0.5, 1.16], [1, 1.16]],
     roof: [[0.16, 0], [0.22, 1.6], [0.27, 2.1], [0.33, 2.36], [0.4, 2.6], [0.98, 2.6], [0.995, 2.5], [1, 0]], s: 0.36, e: 0.99, windows: [[0.21, 0.3], [0.385, 0.615]],
     front: [M(0.36, 0.72, 1.02, 'black'), M(0.34, 0.88, 0.9, 'chrome', 0.02), M(0.07, 0.84, 0.95, 'chrome', 0.03), P(0.38, 0.86, 0.9, 1.06, 'head'), M(0.9, 0.36, 0.62, 'dark'), M(0.24, 0.44, 0.54, 'plate', 0.03)],
@@ -490,6 +493,20 @@ DESIGNS.push(
   like('alfard', { id: 'vyano', name: 'Merzedes-Bens Vyano', power: 'diesel' }, { L: 5.008, W: 1.901, H: 1.89, wb: 3.2, fo: 0.9, r: 0.34 }),
   like('cklass', { id: 'eklass', name: 'Merzedes-Bens E-Klass', power: 'diesel' }, { L: 4.868, W: 1.854, H: 1.474, wb: 2.874, fo: 0.84, r: 0.335 }),
 );
+// Police and army vehicles: the livery is painted into each Blender body, so they are never tinted. A weight of 0 and service: true keep them
+// out of the ordinary traffic while the garage still lists a ride for each.
+DESIGNS.push(
+  like('harryer', { id: 'rav-police', name: 'Doyoda Rav Patrol', group: 'suv', power: 'hybrid', service: true, tints: [0xffffff] }, { L: 4.6, W: 1.855, H: 1.685, wb: 2.69, fo: 1.0, r: 0.36 }),
+  like('kamry', { id: 'kruze-police', name: 'Honta Kruze Patrol', group: 'saloon', power: 'petrol', service: true, tints: [0xffffff] }, { L: 4.6, W: 1.8, H: 1.48, wb: 2.69, fo: 0.98, r: 0.335 }),
+  like('vyos', { id: 'imprezza-police', name: 'Mitsubashi Imprezza Patrol', group: 'saloon', power: 'petrol', service: true, tints: [0xffffff] }, { L: 4.46, W: 1.74, H: 1.45, wb: 2.52, fo: 0.88, r: 0.32 }),
+  like('harryer', { id: 'tukson-police', name: 'Hyunday Tukson Patrol', group: 'suv', power: 'diesel', service: true, tints: [0xffffff] }, { L: 4.47, W: 1.86, H: 1.65, wb: 2.67, fo: 1.0, r: 0.355 }),
+  like('vellfyre', { id: 'pajyro-police', name: 'Mitsubashi Pajyro Patrol', group: 'suv', power: 'diesel', service: true, tints: [0xffffff] }, { L: 4.9, W: 1.87, H: 1.88, wb: 2.8, fo: 0.95, r: 0.385 }),
+  like('vellfyre', { id: 'kruzer-police', name: 'Doyoda Kruzer Patrol', group: 'suv', power: 'diesel', service: true, tints: [0xffffff] }, { L: 4.95, W: 1.98, H: 1.85, wb: 2.85, fo: 0.95, r: 0.39 }),
+  like('hylux', { id: 'hylux-police', name: 'Doyoda Hylux Patrol', group: 'van', power: 'diesel', service: true, tints: [0xffffff] }, { L: 5.26, W: 1.765, H: 1.795, wb: 3.085, fo: 0.96, r: 0.375 }),
+  like('sprynter', { id: 'sprynter-police', name: 'Merzedes-Bens Sprynter Patrol', group: 'van', power: 'diesel', service: true, tints: [0xffffff] }, { L: 6.0, W: 2.0, H: 2.6, wb: 3.8, fo: 0.95, r: 0.365 }),
+  like('sprynter', { id: 'gurka-police', name: 'MAAN Gurka Patrol', group: 'van', power: 'diesel', service: true, tints: [0xffffff] }, { L: 6.2, W: 2.5, H: 2.55, wb: 3.72, fo: 0.95, r: 0.52 }),
+  like('vellfyre', { id: 'everust-ouv', name: 'Fourd Everust OUV', group: 'suv', power: 'diesel', service: true, tints: [0xffffff] }, { L: 4.9, W: 1.9, H: 1.85, wb: 2.85, fo: 0.95, r: 0.39 }),
+);
 
 /** Taxis: the models that serve as taxis here, each in the colours of the fleets that run it, by the shares in Straits Run's docs/reference/singapore-vehicle-fleet-reference.xlsx
  * (estimates). No company's name or logo is drawn: a taxi shows only its colour and a TAXI sign on the roof, green when it's free and red when it's hired. */
@@ -510,8 +527,8 @@ export function size(d: Design): { length: number; width: number; height: number
   if (b.type === 'lorry') return { length: b.L, width: Math.max(b.W, b.cab.W), height: Math.max(b.cab.H + (b.cab.pod ?? 0), b.load === 'fifth' ? 0 : b.load === 'container' ? b.r + 0.62 + 2.59 : b.load === 'mixer' ? b.r + 3.0 : b.load === 'crane' ? b.r + 2.34 : b.load === 'fire' ? b.r + 2.76 : b.load === 'tanker' ? b.r + 2.62 : b.load === 'bucket' ? b.r + 2.5 : b.r + 0.5 + b.loadH) };
   return { length: b.L, width: b.W, height: b.H + (b.type === 'bus' && b.pod ? b.pod[2] : 0) };
 }
-/** One design picked by weight from its group; `r` is between 0 and 1. */
+/** One design picked by weight from its group, never a service vehicle; `r` is between 0 and 1. */
 export function pick(group: Group, r: number): Design {
-  const list = DESIGNS.filter(d => d.group === group), total = list.reduce((a, d) => a + d.weight, 0); let at = r * total;
+  const list = DESIGNS.filter(d => d.group === group && !d.service), total = list.reduce((a, d) => a + d.weight, 0); let at = r * total;
   for (const d of list) { if (at < d.weight) return d; at -= d.weight; } return list[list.length - 1];
 }
