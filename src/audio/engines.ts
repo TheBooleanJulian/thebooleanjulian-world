@@ -36,7 +36,7 @@ const V = (e: Engine | null, m: Motor | null = null): Voice => ({ id: e?.id ?? m
 
 export const VOICES: Record<string, Voice> = Object.fromEntries([
   // Small petrol fours and threes
-  V(engine('1zr-fae', 'i4', 1.6, 2.15, 1)), V(engine('l15b', 'i4', 1.5, 1.9, 1.05)), V(engine('l15b-turbo', 'i4', 1.5, 2.05, 0.97, 'turbo')), V(engine('l15z', 'i4', 1.5, 1.8, 1.09)), V(engine('smartstream-16', 'i4', 1.6, 2.35, 0.94)), V(engine('gamma-16t', 'i4', 1.6, 2.5, 0.92, 'turbo')),
+  V(engine('1zr-fae', 'i4', 1.6, 2.15, 1)), V(engine('l15b', 'i4', 1.5, 1.9, 1.05)), V(engine('r16b', 'i4', 1.6, 2.0, 1.03)), V(engine('l15b-turbo', 'i4', 1.5, 2.05, 0.97, 'turbo')), V(engine('l15z', 'i4', 1.5, 1.8, 1.09)), V(engine('smartstream-16', 'i4', 1.6, 2.35, 0.94)), V(engine('gamma-16t', 'i4', 1.6, 2.5, 0.92, 'turbo')),
   V(engine('2nr-fe', 'i4', 1.5, 1.75, 1.08)), V(engine('2nr-ve', 'i4', 1.5, 1.6, 0.9)), V(engine('hr16de', 'i4', 1.6, 1.7, 0.96)), V(engine('b38', 'i3', 1.5, 2.1, 1, 'turbo')), V(engine('2zr-fae', 'i4', 1.8, 2.3, 1.02)),
   // Two litres and up
   V(engine('m20a-fks', 'i4', 2.0, 2.2, 1.07)), V(engine('pe-vps', 'i4', 2.0, 2.65, 1.03)), V(engine('py-vps', 'i4', 2.5, 2.7, 0.99)), V(engine('3zr-fae', 'i4', 2.0, 2.0, 0.95)), V(engine('mr20dd', 'i4', 2.0, 1.95, 0.98)), V(engine('2ar-fe', 'i4', 2.5, 2.4, 0.93)), V(engine('a25a-fks', 'i4', 2.5, 2.55, 1.05)), V(engine('2tr-fe', 'i4', 2.7, 1.9, 0.9)),
