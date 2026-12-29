@@ -41,9 +41,12 @@ export function isBridge(p: Piece): boolean { const b = boxOf(p.b.ring); if (b.w
 /** What may hang: a wheel, a canopy, a bridge, a piece that sticks out no farther than OUT, and a high deck that rests on several others (the SkyPark of Marina Bay Sands). */
 export const carried = (p: Piece) => isWheel(p.b) || isCanopy(p) || (p.below.length + p.beside.length > 0 && (p.reach <= (p.gap > HIGH ? OUT_HIGH : OUT) || isBridge(p) || (p.under > 0.6 && p.reach < 20) || (p.gap > 40 && p.below.length > 1 && p.under > 0.2)));
 
-/** The lowest pieces that hang are brought down to what is below them, or to the ground; where a road or something else is in the way, blocks go beneath on the ground that is free. Again and again, until those above them stand too. clear: whether an outline can stand on the ground, up to this height. Gives the pieces that still hang. */
-export function mend(all: Building[], land: Land, clear: (r: number[], top: number) => boolean, lay: (b: Building) => boolean) {
-  const tally = { lowered: 0, grounded: 0, filled: 0, blocks: 0 }, tried = new Set<Building>(); const walls = (b: Building, thick: number) => { if (b.kind === KIND.bare && thick >= 5 && !b.roof) b.kind = b.height > 24 ? KIND.office : KIND.plain; };
+/** Bridges and roofs, by their tags: they are meant to be in the air, so nothing goes beneath them and nothing lowers them. */
+export const keepsAir = (t: Partial<Record<string, string>>) => t.building === 'bridge' || t.man_made === 'bridge' || (!!t.bridge && t.bridge !== 'no') || t.building === 'roof' || t['building:part'] === 'roof';
+
+/** The lowest pieces that hang are brought down to what is below them, or to the ground; where a road or something else is in the way, blocks go beneath on the ground that is free. Again and again, until those above them stand too. clear: whether an outline can stand on the ground, up to this height. keep: pieces that stay as they are, never lowered and never given blocks beneath (see keepsAir); they are still among those that hang. Gives the pieces that still hang. */
+export function mend(all: Building[], land: Land, clear: (r: number[], top: number) => boolean, lay: (b: Building) => boolean, keep: (b: Building) => boolean = () => false) {
+  const tally = { lowered: 0, grounded: 0, filled: 0, blocks: 0 }, tried = new Set<Building>(all.filter(keep)); const walls = (b: Building, thick: number) => { if (b.kind === KIND.bare && thick >= 5 && !b.roof) b.kind = b.height > 24 ? KIND.office : KIND.plain; };
   for (;;) {
     const up = hanging(all, land, TIGHT), todo = up.filter(p => !p.held && !tried.has(p.b) && !p.loose.some(q => !tried.has(q.b))); if (!todo.length) return { tally, left: up.filter(p => !p.held) };
     const grid = new Map<string, Building[]>(); for (const b of all) { const xs = b.ring.filter((_, i) => i % 2 === 0), zs = b.ring.filter((_, i) => i % 2); for (let a = Math.floor(Math.min(...xs) / CELL); a <= Math.floor(Math.max(...xs) / CELL); a++) for (let c = Math.floor(Math.min(...zs) / CELL); c <= Math.floor(Math.max(...zs) / CELL); c++) { const k = `${a},${c}`, l = grid.get(k); if (l) l.push(b); else grid.set(k, [b]); } }
