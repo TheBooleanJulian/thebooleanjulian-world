@@ -6,12 +6,15 @@ import { indoors as matt } from '../core/surface.ts';
 import { Interior } from './interior.ts';
 import { pool } from '../core/glow.ts';
 import { cutBumper } from './cut.ts';
+import { beaconsOf, lights, type Beacon } from './beacons.ts';
 import { SHELLS } from './shell.ts';
 import { taxiWord, type SignShape } from './sign.ts';
 import { PANEL_OFF, PANEL_TEAR, tearsAt, WHEEL_OFF } from './damage.ts';
 import { spline } from '../traffic/bodies.ts';
 import { tube, tyre as roundTyre, turned, at as station } from '../traffic/round.ts';
 
+/** What a police car or an ambulance wears on its roof, in parts of its own. */
+const FITTED = /^(Lightbar|Beacon_|Roof_|Roll_Bar|Snorkel)/;
 /**
  * An original compact saloon, modelled in code, with the proportions of a current Corolla-class saloon (about 4.6 m long, 1.8 m wide,
  * 1.43 m tall, 2.7 m between the axles): a low bonnet, a steep windscreen, the roof's highest point over the front seats, a sloping
@@ -227,7 +230,7 @@ this.sideMirror(x, base, W, body, trim, dark, amber);
     shell(0, 0.6, 0, Math.PI * 2, body); shell(0.6, 1, 0, Math.PI * 2, trim); shell(0.535, 0.585, out, Math.PI / 2, amber, 1.025);
     const pane = new THREE.CircleGeometry(1, 32), q = pane.attributes.position as THREE.BufferAttribute; for (let i = 0; i < q.count; i++) q.setXY(i, Math.sign(q.getX(i)) * Math.abs(q.getX(i)) ** 0.62 * half[0] * 0.8, Math.sign(q.getY(i)) * Math.abs(q.getY(i)) ** 0.62 * half[1] * 0.74);
     const glass = new THREE.Mesh(pane, new THREE.MeshBasicMaterial({ color: 0x5a6670 })); glass.position.set(at[0] + x * 0.002, at[1], at[2] + 0.052); this.group.add(glass);
-    const foot = new THREE.Mesh(new THREE.BoxGeometry(0.17, 0.028, 0.07), dark); foot.position.set(x * (W / 2 - 0.03), base + 0.945, at[2] + 0.005); foot.rotation.z = x * 0.18; this.group.add(foot);
+    const foot = new THREE.Mesh(new THREE.BoxGeometry(0.17, 0.028, 0.07), dark); foot.name = 'mirror-foot'; foot.position.set(x * (W / 2 - 0.03), base + 0.945, at[2] + 0.005); foot.rotation.z = x * 0.18; this.group.add(foot);
     const parts = this.group.children.slice(before) as THREE.Mesh[]; for (const o of parts) o.userData.keep = true; this.mirrors.push({ parts, glass, at: new THREE.Vector3(at[0], at[1], at[2]), off: false });
   }
 
@@ -247,23 +250,41 @@ this.sideMirror(x, base, W, body, trim, dark, amber);
     const take = (name: string, into: THREE.Object3D = this.group, from?: THREE.Vector3): THREE.Mesh[] => { const part = root.getObjectByName(name), out: THREE.Mesh[] = []; part?.traverse(o => { if (!(o instanceof THREE.Mesh)) return; const own = o.material as THREE.MeshStandardMaterial; if (own.name === 'Body' && !lined.map) { lined.map = own.map; lined.needsUpdate = true; }
       const g = (o.geometry as THREE.BufferGeometry).clone().applyMatrix4(home.clone().multiply(o.matrixWorld)).translate(0, base, 0); if (from) g.translate(-from.x, -from.y, -from.z); const m = new THREE.Mesh(g, known[own.name] ?? own); m.castShadow = true; for (const q of [m.material].flat()) q.shadowSide = THREE.DoubleSide; into.add(m); out.push(m); g.computeBoundingBox(); const at = g.boundingBox!.getCenter(new THREE.Vector3()), end = at.z < 0 ? -1 : 1; if (into === this.group && (own.name === 'Plate' || (own.name === 'Wheels' && end < 0) || (name === 'Bumper_Front' && o.parent?.name === 'Plate_Front'))) { this.riders.push({ m, at, end, lie: NaN }); return; }
       this.panels.push({ g, first: Float32Array.from((g.attributes.position as THREE.BufferAttribute).array), push: new Float32Array(g.attributes.position.count * 3), deep: own.name === 'Mechanical' && name !== 'Boot_Lid' && !name.startsWith('Bumper'), from }); }); return out; };
-    for (const n of ['Body', 'Glass', 'Trim', 'Lights_Front', 'Lights_Rear', 'Underside', 'Underside_Detail']) take(n);
+    for (const n of ['Body', 'Glass', 'Trim', 'Lights_Front', 'Lights_Rear', 'Underside', 'Underside_Detail', ...root.children.map(o => o.name).filter(n => FITTED.test(n))]) take(n);
+    this.ready = !!fit.painted; this.fitBeacons(beaconsOf(root, home), base);
     this.bumpers = ['Front', 'Rear'].map(n => ({ parts: take(`Bumper_${n}`), behind: take(`Behind_${n}`), off: false }));
     for (const [name, bays, most] of [['Bonnet', ['Engine_Bay', 'Engine'], 0.34], ['Boot_Lid', ['Boot_Bay'], fit.drops ? 1.1 : -0.6]] as const) { const at = new THREE.Vector3().setFromMatrixPosition(home.clone().multiply(root.getObjectByName(name)!.matrixWorld)); at.y += base; const hinge = new THREE.Group(); hinge.position.copy(at); this.group.add(hinge); take(name, hinge, at); this.lids.push({ hinge, under: bays.flatMap(b => take(b)), most, open: 0, off: false }); }
     this.motor = take('Engine_Hybrid');
     // The mirrors with a picture in them stay the ones built in code, moved to where this body has its own: the Aldis's are where they already were.
     (['L', 'R'] as const).forEach((n, k) => { const mark = root.getObjectByName(`Mirror_${n}`), m = this.mirrors[k]; if (!mark) return; const by = new THREE.Vector3().setFromMatrixPosition(home.clone().multiply(mark.matrixWorld)).sub(new THREE.Vector3(k ? 0.8 : -0.8, 0.93, -0.74)); if (by.lengthSq() < 1e-6) return;
+      // The foot stands by the door of a car as wide as this one; on a very wide body that would leave it out beyond the mirror, holding nothing.
+      const foot = m.parts.find(o => o.name === 'mirror-foot')!; if (Math.abs(foot.position.x) > Math.abs(m.at.x) + 0.06) { foot.position.x = Math.sign(m.at.x) * (Math.abs(m.at.x) - 0.07); this.bits.find(b => b.m === foot)?.first.setX(foot.position.x); }
       m.at.add(by); for (const o of m.parts) { o.position.add(by); this.bits.find(b => b.m === o)?.first.add(by); } });
     ['FL', 'FR', 'RL', 'RR'].forEach((n, i) => { const part = root.getObjectByName(`Wheel_${n}`)!, roll = this.wheels[i].children[0], back = part.matrixWorld.clone().invert(); roll.clear(); part.traverse(o => { if (o instanceof THREE.Mesh) { const m = new THREE.Mesh((o.geometry as THREE.BufferGeometry).clone().applyMatrix4(back.clone().multiply(o.matrixWorld)), o.material); m.castShadow = true; roll.add(m); } }); });
     // Indicators and reversing lamps, which the Blender body leaves out: small lamps laid on whatever skin is there.
-    this.group.updateMatrixWorld(true); const skins = this.skins(), up = new THREE.Vector3(0, 1, 0); { const now = screen(skins), rise = Math.max(...now.map((y, i) => y - before[i]).filter(Number.isFinite)); if (Number.isFinite(rise)) this.wipers.group.position.y += rise + 0.004; }
+    this.group.updateMatrixWorld(true); const skins = this.skins(), up = new THREE.Vector3(0, 1, 0); { const now = screen(skins), rise = Math.max(...now.map((y, i) => y - before[i]).filter(Number.isFinite)); if (fit.screen) this.layWipers(fit.screen, base, skins); else if (Number.isFinite(rise)) this.wipers.group.position.y += rise + 0.004; }
     const lamp = (x: number, y: number, end: -1 | 1, wide: number, mat: THREE.Material) => { const hit = this.touch(skins, new THREE.Vector3(x, base + y, end * 4), new THREE.Vector3(0, 0, -end)); if (!hit) return; const m = new THREE.Mesh(new THREE.BoxGeometry(wide, 0.026, 0.012), mat); m.position.copy(hit.at); const side = up.clone().cross(hit.normal).normalize(); m.quaternion.setFromRotationMatrix(new THREE.Matrix4().makeBasis(side, hit.normal.clone().cross(side), hit.normal)); this.group.add(m); this.riders.push({ m, at: m.position.clone(), end, lie: 0 }); };
     for (const s of [-1, 1] as const) { const amber = this.amber[s < 0 ? 0 : 1]; lamp(s * fit.front[0], fit.front[1], -1, 0.12, amber); lamp(s * fit.rear[0], fit.rear[1], 1, 0.13, amber); lamp(s * fit.white[0], fit.white[1], 1, 0.09, this.white); }
     this.group.updateMatrixWorld(true); for (const r of this.riders) if (Number.isNaN(r.lie)) r.lie = r.at.z - (this.touch(skins, new THREE.Vector3(r.at.x, r.at.y, r.end * 4), new THREE.Vector3(0, 0, -r.end))?.at.z ?? r.at.z) || 1e-6;
     this.paint(...this.worn); this.repair(); this.bare(this.bared);
   }
+  /** Puts the wipers on a windscreen far from the Aldis's. From the driver's seat they and the rain stay on the glass of the Aldis's dashboard, which is raised to the driver's eyes. */
+  private layWipers([z0, y0, z1, y1]: [number, number, number, number], base: number, skins: THREE.Object3D[]) {
+    this.wipers.group.position.y = Math.max(1.05, this.spec.body.height * 0.815) - 1.17; const lift = this.wipers.group.position.y, was = this.wipers.glassAt(0, Wipers.foot), up = this.wipers.glassAt(0, Wipers.foot + 0.3).sub(was).normalize(), to = new THREE.Vector3(0, y1 - y0, z1 - z0).normalize();
+    const tall = Math.hypot(y1 - y0, z1 - z0), size = Math.min(1, tall / 0.75) /* the longer arm must stay below the top of a low windscreen */, turn = new THREE.Quaternion().setFromUnitVectors(up, to), out = new THREE.Vector3(0, -to.z, to.y); if (out.y < 0) out.negate(); const foot = new THREE.Vector3(0, base + y0, z0).addScaledVector(to, Wipers.foot);
+    // Far enough out that no blade cuts into the glass where it is bent across the middle.
+    let clear = -Infinity; for (const [a, b] of Wipers.reach) for (let k = 0; k <= 6; k++) { const x = a + ((b - a) * k) / 6, own = this.wipers.glassAt(x, Wipers.foot).sub(was).multiplyScalar(size).applyQuaternion(turn).add(foot), hit = this.touch(skins, own.clone().addScaledVector(out, 1), out.clone().negate()); if (hit) clear = Math.max(clear, hit.at.sub(own).dot(out)); }
+    foot.addScaledVector(out, Number.isFinite(clear) ? clear + 0.004 : 0); foot.y -= lift; this.wipers.lay(foot.sub(was.multiplyScalar(size).applyQuaternion(turn)), turn, size);
+  }
   /** The body colour with the panel lines drawn on it, on a body that has them; and the paint chosen last. */
   private lined: THREE.MeshPhysicalMaterial | null = null; private worn: [number, number] = [-1, 0];
+  /** Its paint is in its picture: no colour is laid over it. */ private ready = false;
+  /** The glow of each roof lamp, ahead of it and behind it, so that the lamp's own case never hides both. */
+  private beacons: { b: Beacon; glow: THREE.Sprite[] }[] = [];
+  private fitBeacons(list: Beacon[], base: number) {
+    if (!list.length) return; const map = pool('rgba(255,255,255,1)', 'rgba(255,255,255,0)');
+    this.beacons = list.map(b => { const m = new THREE.SpriteMaterial({ map, color: new THREE.Color(b.hex).multiplyScalar(2.4), blending: THREE.AdditiveBlending, depthWrite: false, fog: false, toneMapped: false }); return { b, glow: [-0.24, 0.24].map(d => { const s = new THREE.Sprite(m); s.position.set(b.x, b.y + base + 0.02, b.z + d); s.scale.setScalar(0.62); s.visible = false; s.renderOrder = 3; this.group.add(s); return s; }) }; });
+  }
   /** Whether there is a hybrid's inverter and its orange cables under the bonnet. */
   /** A taxi's roof sign, on its highest point: put on once with fitSign(), and shown only while the car is a taxi. */
   private cab: THREE.Group | null = null; private isCab = false;
@@ -358,7 +379,7 @@ this.sideMirror(x, base, W, body, trim, dark, amber);
   private lamps() { const on = this.high.visible; this.beam.intensity = this.dark * (on ? 2600 : 900); this.head.color.setScalar(this.broken[0] ? 0.15 : on ? 5 : 0.85 + this.dark * 3); }
 
   /** Paints the car. colour -1: its usual pearl white. finish: an index into FINISHES. */
-  paint(colour: number, finish: number) { this.worn = [colour, finish]; for (const m of this.lined ? [this.coat, this.lined] : [this.coat]) { m.color.setHex(colour < 0 ? 0xf1f1ec : colour); const usual = colour < 0 && !finish; m.metalness = usual ? 0.12 : [0.2, 0.85, 0, 0.1][finish]; m.roughness = usual ? 0.3 : [0.34, 0.27, 0.92, 0.28][finish]; m.clearcoat = finish === 2 ? 0 : 1; const pearl = finish === 3 ? 1 : 0; if ((m.iridescence > 0) !== !!pearl) m.needsUpdate = true; m.iridescence = pearl; m.iridescenceIOR = 1.9; m.iridescenceThicknessRange = [180, 520]; } }
+  paint(colour: number, finish: number) { if (this.ready) colour = -1; this.worn = [colour, finish]; for (const m of this.lined ? [this.coat, this.lined] : [this.coat]) { m.color.setHex(colour < 0 ? 0xf1f1ec : colour); const usual = colour < 0 && !finish; m.metalness = usual ? 0.12 : [0.2, 0.85, 0, 0.1][finish]; m.roughness = usual ? 0.3 : [0.34, 0.27, 0.92, 0.28][finish]; m.clearcoat = finish === 2 ? 0 : 1; const pearl = finish === 3 ? 1 : 0; if ((m.iridescence > 0) !== !!pearl) m.needsUpdate = true; m.iridescence = pearl; m.iridescenceIOR = 1.9; m.iridescenceThicknessRange = [180, 520]; } }
   private coat!: THREE.MeshPhysicalMaterial;
   /** Another vehicle is being driven: this car's body is not drawn, but its lights and its interior still serve. */
   bare(on: boolean) { this.bared = on; const mine = new Set<THREE.Object3D>(); this.interior.group.traverse(o => mine.add(o)); this.group.traverse(o => { if (!mine.has(o)) o.layers.set(on ? 31 : 0); }); for (const l of [this.beam]) l.layers.set(0); }
@@ -377,7 +398,8 @@ this.sideMirror(x, base, W, body, trim, dark, amber);
     [this.nod, this.nodV] = step(this.nod, this.nodV + jolt * 0.5, Math.max(-0.05, Math.min(0.04, ahead * 0.0042))); [this.tip, this.tipV] = step(this.tip, this.tipV, Math.max(-0.06, Math.min(0.06, across * 0.0052)));
     this.rock.setFromEuler(new THREE.Euler(this.nod, 0, this.tip)); this.level.copy(this.rock).invert(); this.group.quaternion.multiply(this.rock);
   }
-  update(anchors: { x: number; y: number; z: number }[], compression: number[], steer: number, forward: number, braking: boolean, dt: number, lamps = { left: false, right: false, reverse: false }) {
+  update(anchors: { x: number; y: number; z: number }[], compression: number[], steer: number, forward: number, braking: boolean, dt: number, lamps: { left: boolean; right: boolean; reverse: boolean; /** Roof lamps: unset when they are off, otherwise which half of the blink it is. */ alarm?: boolean } = { left: false, right: false, reverse: false }) {
+    for (const { b, glow } of this.beacons) for (const s of glow) s.visible = lamps.alarm !== undefined && lights(b, lamps.alarm);
     [lamps.left, lamps.right].forEach((on, i) => on ? this.amber[i].color.setRGB(2.3, 0.85, 0.04) : this.amber[i].color.setRGB(0.22, 0.1, 0.02));
     if (lamps.reverse) this.white.color.setScalar(1.9); else this.white.color.setScalar(0.32 + this.dark * 0.1);
     if (this.interior.group.visible) this.interior.update(steer);

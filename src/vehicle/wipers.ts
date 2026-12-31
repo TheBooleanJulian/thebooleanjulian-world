@@ -9,9 +9,12 @@ const ARMS = [{ x: 0.46, long: 0.66 }, { x: -0.16, long: 0.5 }] as const, FOOT =
  * and up metres from its foot, and wide(up): half its width there. */
 export class Wipers {
   readonly group = new THREE.Group(); private glass: THREE.Mesh; private arms: THREE.Group[] = []; private clock = 0;
+  /** Both arms. They lie on this glass, or, once laid elsewhere by lay(), on the body's own windscreen while the car is seen from outside. */ private blades = new THREE.Group(); private away: { at: THREE.Vector3; turn: THREE.Quaternion; size: number } | null = null;
+  /** How far along the glass each arm reaches at rest, from its foot at x to its tip, for laying them clear of a bent windscreen. */ static readonly reach = ARMS.map(a => [a.x, a.x - a.long] as const); static readonly foot = FOOT;
   private u = { amount: { value: 0 }, flow: { value: 0 }, time: { value: 0 }, light: { value: 1 }, cycle: { value: new THREE.Vector3() } };
+  /** The point on the glass x metres right of the middle and up metres from its foot. */ readonly glassAt: (x: number, up: number) => THREE.Vector3;
   constructor(at: (x: number, up: number) => THREE.Vector3, tall: number, wide: (up: number) => number) {
-    const nx = 20, ny = 12, pos: number[] = [], uv: number[] = [], idx: number[] = []; for (let j = 0; j <= ny; j++) for (let i = 0; i <= nx; i++) { const up = (tall * j) / ny, x = wide(up) * ((2 * i) / nx - 1), p = at(x, up); pos.push(p.x, p.y, p.z); uv.push(x, up); }
+    this.glassAt = at; const nx = 20, ny = 12, pos: number[] = [], uv: number[] = [], idx: number[] = []; for (let j = 0; j <= ny; j++) for (let i = 0; i <= nx; i++) { const up = (tall * j) / ny, x = wide(up) * ((2 * i) / nx - 1), p = at(x, up); pos.push(p.x, p.y, p.z); uv.push(x, up); }
     for (let j = 0; j < ny; j++) for (let i = 0; i < nx; i++) { const a = j * (nx + 1) + i, b = a + nx + 1; idx.push(a, a + 1, b, b, a + 1, b + 1); }
     const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3)); g.setAttribute('uv', new THREE.Float32BufferAttribute(uv, 2)); g.setIndex(idx);
     // For each spot on the glass, how long ago a blade passed: that decides how much rain has gathered there again.
@@ -28,18 +31,21 @@ void main() {
   gl_FragColor = vec4(mix(vec3(0.05, 0.06, 0.08), vec3(0.8, 0.86, 0.92), lit) * light, m * (0.16 + 0.42 * rim) + smear);
   #include <colorspace_fragment>
 }` })); this.glass.renderOrder = 6; this.glass.visible = false; this.group.add(this.glass);
-    const black = new THREE.MeshStandardMaterial({ color: 0x0b0c0e, roughness: 0.55 });
+    this.group.add(this.blades); const black = new THREE.MeshStandardMaterial({ color: 0x0b0c0e, roughness: 0.55 });
     for (const a of ARMS) {
       const foot = at(a.x, FOOT), up = at(a.x, FOOT + 0.3).sub(foot).normalize(), left = at(a.x - 0.2, FOOT).sub(at(a.x + 0.05, FOOT)).normalize(), out = new THREE.Vector3().crossVectors(up, left).normalize(); if (out.y < 0) out.negate(); const across = new THREE.Vector3().crossVectors(out, left).normalize(); if (across.y < 0) across.negate();
       // The arm turns in the plane of the glass: x runs along it at rest, y up the glass, z out of it.
       const seat = new THREE.Group(), arm = new THREE.Group(); seat.position.copy(foot).addScaledVector(out, 0.022); seat.quaternion.setFromRotationMatrix(new THREE.Matrix4().makeBasis(left, across, new THREE.Vector3().crossVectors(left, across)));
       const bar = (w: number, h: number, d: number, x: number, y: number, z: number) => { const m = new THREE.Mesh(new THREE.BoxGeometry(w, h, d), black); m.position.set(x, y, z); arm.add(m); };
-      const z = Math.sign(out.dot(new THREE.Vector3().crossVectors(left, across))) || 1; bar(a.long * 0.62, 0.016, 0.01, a.long * 0.31, 0, 0.012 * z); bar(a.long * 0.88, 0.011, 0.016, a.long * 0.56, 0, -0.006 * z); bar(0.035, 0.035, 0.03, 0, 0, 0); seat.add(arm); this.group.add(seat); this.arms.push(arm);
+      const z = Math.sign(out.dot(new THREE.Vector3().crossVectors(left, across))) || 1; bar(a.long * 0.62, 0.016, 0.01, a.long * 0.31, 0, 0.012 * z); bar(a.long * 0.88, 0.011, 0.016, a.long * 0.56, 0, -0.006 * z); bar(0.035, 0.035, 0.03, 0, 0, 0); seat.add(arm); this.blades.add(seat); this.arms.push(arm);
     }
   }
+  /** Lays the arms on a windscreen that is not where this glass is: the move from the one to the other, in the group's own axes, and how much smaller they are there. */
+  lay(at: THREE.Vector3, turn: THREE.Quaternion, size: number) { this.away = { at, turn, size }; this.pose(false); }
+  private pose(inside: boolean) { if (!this.away) return; this.blades.scale.setScalar(inside ? 1 : this.away.size); if (inside) { this.blades.position.set(0, 0, 0); this.blades.quaternion.identity(); } else { this.blades.position.copy(this.away.at); this.blades.quaternion.copy(this.away.turn); } }
   /** Returns true as the blades turn at either end, for the sound. inside: seen from the driver's seat, where the drops show. */
   update(dt: number, w: Rain, open: number, speed: number, inside: boolean, light: number): boolean {
-    const cycle = w.sweep + w.rest, was = this.clock; this.clock = w.sweep ? (this.clock + dt) % cycle : this.clock > 0 && this.clock < 1.2 ? Math.min(1.2, this.clock + dt) : 0; const angle = w.sweep ? wiperAngle(w, this.clock) : 0; for (const a of this.arms) a.rotation.z = angle * (a.parent!.matrix.determinant() < 0 ? -1 : 1);
+    this.pose(inside); const cycle = w.sweep + w.rest, was = this.clock; this.clock = w.sweep ? (this.clock + dt) % cycle : this.clock > 0 && this.clock < 1.2 ? Math.min(1.2, this.clock + dt) : 0; const angle = w.sweep ? wiperAngle(w, this.clock) : 0; for (const a of this.arms) a.rotation.z = angle * (a.parent!.matrix.determinant() < 0 ? -1 : 1);
     const u = this.u, goal = w.rain ? (0.3 + 0.7 * w.rain) * open : 0; u.amount.value += (goal - u.amount.value) * (1 - Math.exp(-dt * 0.9)); u.flow.value = Math.min(1, speed / 34); u.time.value = (u.time.value + dt * (0.6 + w.rain * 0.8)) % 1000; u.light.value = light; u.cycle.value.set(this.clock, w.sweep, cycle); this.glass.visible = inside && u.amount.value > 0.01;
     return !!w.sweep && ((was < w.sweep / 2 && this.clock >= w.sweep / 2) || (was > this.clock && w.rest === 0) || (w.rest > 0 && was < w.sweep && this.clock >= w.sweep));
   }
