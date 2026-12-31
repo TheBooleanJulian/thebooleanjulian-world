@@ -26,7 +26,7 @@ export class Atlas {
   private land: { image: HTMLCanvasElement; x: number; z: number; step: number } | null = null; private streets: [Path2D, Path2D] = [new Path2D(), new Path2D()];
   /** The coast, water and woods as a picture, and the streets worth showing at this size. */
   private under(island: Island) {
-    const f = island.far, c = document.createElement('canvas'); c.width = f.w; c.height = f.h; const g = c.getContext('2d')!, d = g.createImageData(f.w, f.h), tone: Record<number, [number, number, number]> = { [LAND.water]: [14, 34, 58], [LAND.wood]: [22, 44, 38], [LAND.sand]: [52, 48, 46], [LAND.grass]: [28, 42, 46], [LAND.town]: [36, 40, 58], [LAND.works]: [44, 42, 50], [LAND.paved]: [40, 44, 60] };
+    const f = island.far, c = document.createElement('canvas'); c.width = f.w; c.height = f.h; const g = c.getContext('2d')!, d = g.createImageData(f.w, f.h), tone: Record<number, [number, number, number]> = { [LAND.water]: [14, 34, 58], [LAND.wood]: [22, 44, 38], [LAND.sand]: [52, 48, 46], [LAND.grass]: [28, 42, 46], [LAND.town]: [36, 40, 58], [LAND.works]: [44, 42, 50], [LAND.paved]: [40, 44, 60], [LAND.park]: [26, 62, 48] };
     for (let i = 0; i < f.data.length; i++) { const t = tone[f.data[i]] ?? tone[LAND.water]; d.data.set([t[0], t[1], t[2], 255], i * 4); } g.putImageData(d, 0, 0); this.land = { image: c, x: f.x, z: f.z, step: f.step };
     for (const s of island.streets) { const p = this.streets[s.rank < 2 ? 0 : 1]; s.pts.forEach((q, i) => { if (i) p.lineTo(q[0], q[1]); else p.moveTo(q[0], q[1]); }); }
   }

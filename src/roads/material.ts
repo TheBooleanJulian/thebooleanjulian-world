@@ -39,7 +39,7 @@ float paint = 0.0, stud = 0.0, soaked = 0.0, deep = 0.0;
   paint = max(paint, nose * mix(smoothstep(0.0, max(sw, 0.02), slant) * smoothstep(1.1 + max(sw, 0.02), 1.1, slant), 0.27, haze));
   float k = floor(lx + 0.5), sf = fwidth(s), d = mod(s, 12.0), at = vRoad.x - ${MARGIN.toFixed(1)} - k * laneW;
   float dash = mix(smoothstep(0.0, max(sf, 0.01), d) * smoothstep(4.0 + max(sf, 0.01), 4.0, d), 0.33, smoothstep(3.0, 9.0, sf));
-  if (k > 0.5 && k < lanes - 0.5) { paint = max(paint, line(x, at, 0.16) * dash); stud = line(x, at, 0.12) * smoothstep(0.12 + sf, 0.0, abs(d - 8.0)); }
+  float between = step(0.5, k) * step(k, lanes - 0.5); /* not an if: fwidth inside one drew a dotted line down the middle of the outer lanes */ paint = max(paint, between * line(x, at, 0.16) * dash); stud = between * line(x, at, 0.12) * smoothstep(0.12 + sf, 0.0, abs(d - 8.0));
   paint *= 1.0 - 0.35 * near * step(0.62, vnoise(vPos * 9.0));
   diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.78, 0.78, 0.75), paint * 0.92);
   // Rich lighting: tyres polish the wheel tracks, oil and fresh patches shine a little, dusty edges don't, and the stone chips stand up.

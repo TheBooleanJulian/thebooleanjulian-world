@@ -69,11 +69,11 @@ export class Scenery implements Listener {
       for (const side of shared ? [-1] : [-1, 1]) {
         const off = side * (st.half[i] + 2.4 + rnd() * 1.2), bx = st.x[i] + rx * off, bz = st.z[i] + rz * off;
         if (y < 3 && Math.sin(i * 0.03 + side) > -0.2 && clear(bx, bz, 1.2) && this.dry(bx, bz)) add('bushes', bx, GRASS, bz, along, 1.4, 1.5 + rnd() * 0.9, 1.3, rnd() < 0.22 ? PETALS[0] : HEDGE);
-        if (i % 3 === 0) for (const o of [8, 19, 31]) { if (rnd() < 0.36) continue; const far = side * (st.half[i] + o + rnd() * 8), tx = st.x[i] + rx * far, tz = st.z[i] + rz * far, k = 0.8 + rnd() * 0.5, tall = rnd() < 0.4, tint = leaf(), turn = rnd() * 6.3; if (clear(tx, tz, 4.5) && !this.blocked(tx, tz) && this.dry(tx, tz)) add(tall ? 'tall' : 'rain', tx, GRASS, tz, turn, k, k * (0.9 + rnd() * 0.25), k, tint); }
+        if (i % 3 === 0) for (const o of [8, 19, 31]) { if (rnd() < 0.36) continue; const far = side * (st.half[i] + o + rnd() * 8), tx = st.x[i] + rx * far, tz = st.z[i] + rz * far, k = 0.8 + rnd() * 0.5, tall = rnd() < 0.4, tint = leaf(), turn = rnd() * 6.3; if (clear(tx, tz, 4.5) && !this.taken(tx, tz) && this.dry(tx, tz)) add(tall ? 'tall' : 'rain', tx, GRASS, tz, turn, k, k * (0.9 + rnd() * 0.25), k, tint); }
       }
     }
-    // Where the map has woods, trees fill the strip beside the road.
-    if (this.island) for (let a = 0; a < 18; a++) for (let b = 0; b < 18; b++) { const x = cx * CELL + (a + rnd()) * (CELL / 18), z = cz * CELL + (b + rnd()) * (CELL / 18), k = 0.85 + rnd() * 0.5, tall = rnd() < 0.45, turn = rnd() * 6.3, tint = leaf(); if (this.island.cover(x, z) === LAND.wood && !clear(x, z, 75) && clear(x, z, 6)) add(tall ? 'tall' : 'rain', x, GRASS, z, turn, k, k * (0.95 + rnd() * 0.3), k, tint); }
+    // Where the map has woods, trees fill the strip beside the road; in a park they stand apart, off its paths.
+    if (this.island) for (let a = 0; a < 18; a++) for (let b = 0; b < 18; b++) { const x = cx * CELL + (a + rnd()) * (CELL / 18), z = cz * CELL + (b + rnd()) * (CELL / 18), k = 0.85 + rnd() * 0.5, tall = rnd() < 0.45, turn = rnd() * 6.3, tint = leaf(); const land1 = this.island.cover(x, z); if ((land1 === LAND.wood || (land1 === LAND.park && turn < 1.9 && !this.taken(x, z))) && !clear(x, z, 75) && clear(x, z, 6)) add(tall ? 'tall' : 'rain', x, GRASS, z, turn, k, k * (0.95 + rnd() * 0.3), k, tint); }
     const g = new THREE.Group(), plants: THREE.InstancedMesh[] = []; g.position.set(ox, 0, oz);
     const inst = (geo: THREE.BufferGeometry, mat: THREE.Material, ps: Plant[], shadow = true, tinted = true) => {
       if (!ps.length) return null; const m = new THREE.InstancedMesh(geo, mat, ps.length); ps.forEach((p, i) => { m.setMatrixAt(i, p.m); if (tinted) m.setColorAt(i, p.c); });
@@ -91,8 +91,10 @@ export class Scenery implements Listener {
     if (i >= st.n - 1 || Math.abs(st.up[i] - 1.2) > 0.6) return; const s0 = st.s[i], s1 = st.s[i + 1], rank = st.street!.rank;
     const spot = (s: number, side: number, off: number) => { const t = (s - s0) / (s1 - s0), h = (st.half[i] + off + (st.street!.park ? setback(st, s, side) : 0)) * side; /* behind the parked cars */ return [st.x[i] + (st.x[i + 1] - st.x[i]) * t - st.tz[i] * h, st.z[i] + (st.z[i + 1] - st.z[i]) * t + st.tx[i] * h]; };
     for (let k = Math.ceil((s0 - LAMPS / 2) / LAMPS); k * LAMPS + LAMPS / 2 < s1; k++) { let [x, z] = spot(k * LAMPS + LAMPS / 2, -1, 0.7); if (this.island?.stopAt(x, z, 0.5)) [x, z] = spot(k * LAMPS + LAMPS / 2, -1, 4.2); /* behind a bus stop */ if (!clear(x, z, 0.1) || this.blocked(x, z)) continue; const tall = rank < 4 ? 1 : 0.75, yaw = Math.atan2(-st.tx[i], -st.tz[i]); add('single', x, 1.25, z, yaw, tall, tall, tall); glows.push(x - st.tz[i] * REACH * tall - ox, 1.2 + LAMP_H * tall + this.island!.ground.at(x, z), z + st.tx[i] * REACH * tall - oz); }
-    const every = rank < 4 ? 12 : 17; for (let k = Math.ceil(s0 / every); k * every < s1; k++) for (const side of [-1, 1]) { const r = rnd(), size = 0.62 + rnd() * 0.35, turn = rnd() * 6.3, tint = leaf(); if (r < 0.3 || Math.abs(((k * every) % LAMPS) - LAMPS / 2) < 3) continue; const [x, z] = spot(k * every, side, VERGE + r * 0.8); if (clear(x, z, 1.4) && !this.blocked(x, z) && this.dry(x, z)) add(r > 0.62 ? 'rain' : 'tall', x, GRASS, z, turn, size, size, size, tint); }
+    const every = rank < 4 ? 12 : 17; for (let k = Math.ceil(s0 / every); k * every < s1; k++) for (const side of [-1, 1]) { const r = rnd(), size = 0.62 + rnd() * 0.35, turn = rnd() * 6.3, tint = leaf(); if (r < 0.3 || Math.abs(((k * every) % LAMPS) - LAMPS / 2) < 3) continue; const [x, z] = spot(k * every, side, VERGE + r * 0.8); if (clear(x, z, 1.4) && !this.taken(x, z) && this.dry(x, z)) add(r > 0.62 ? 'rain' : 'tall', x, GRASS, z, turn, size, size, size, tint); }
   }
+  /** A building or a park connector is here. */
+  private taken(x: number, z: number) { return this.blocked(x, z) || !!this.island?.pathAt(x, z, 0.9); }
   private dry(x: number, z: number) { return !this.island || this.island.cover(x, z) !== LAND.water; }
   /** Near an overhead sign on either side of the median, where a tree would hide it: 95 m before it, 20 m after. */
   private signed(x: number, z: number): boolean {

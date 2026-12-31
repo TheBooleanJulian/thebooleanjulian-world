@@ -46,10 +46,10 @@ export class Ground implements Listener {
 varying vec2 vLand; varying float landY; uniform sampler2D cuts, coverNear, coverFar; uniform vec2 cutAt, nearAt; uniform vec4 farBox; uniform vec3 horizon; uniform float clock, night; ${NOISE} ${RICH_PARS}
 int coverAt(vec2 p) { int v = 255; ${island ? `ivec2 n = ivec2(floor((p - nearAt) / ${COVER.toFixed(1)})); if (n.x >= 0 && n.y >= 0 && n.x < ${WIDE} && n.y < ${WIDE}) v = int(texelFetch(coverNear, n, 0).r * 255.0 + 0.5); if (v < 200) return v;
   ivec2 q = ivec2(floor((p - farBox.xy) / farBox.z)); if (q.x < 0 || q.y < 0 || q.x >= textureSize(coverFar, 0).x || q.y >= textureSize(coverFar, 0).y) return 1; return int(texelFetch(coverFar, q, 0).r * 255.0 + 0.5);` : 'return v - 255;'} }
-// Which kinds of land lie round a spot, and how much of each: the edge between two runs smoothly between the cells. a: grass, water, woods, sand. b: town, works, paving.
+// Which kinds of land lie round a spot, and how much of each: the edge between two runs smoothly between the cells. a: grass, water, woods, sand. b: town, works, paving, park.
 // Kept in vectors with plain sums: some phones' graphics chips get arrays, or powers of zero, wrong, and one such pixel is black.
-void kind(int k, float w, inout vec4 a, inout vec3 b) { if (k < 4) a += w * vec4(k == 0, k == 1, k == 2, k == 3); else b += w * vec3(k == 4, k == 5, k >= 6); }
-void kinds(vec2 p, out vec4 a, out vec3 b) { a = vec4(0.0); b = vec3(0.0);
+void kind(int k, float w, inout vec4 a, inout vec4 b) { if (k < 4) a += w * vec4(k == 0, k == 1, k == 2, k == 3); else b += w * vec4(k == 4, k == 5, k == 6, k >= 7); }
+void kinds(vec2 p, out vec4 a, out vec4 b) { a = vec4(0.0); b = vec4(0.0);
 #ifdef PLAIN
   vec2 wob = vec2(0.0),
 #else
@@ -58,21 +58,21 @@ void kinds(vec2 p, out vec4 a, out vec3 b) { a = vec4(0.0); b = vec3(0.0);
   c = (p + wob) / ${COVER.toFixed(1)} - 0.5, o = floor(c), w = smoothstep(0.0, 1.0, c - o);
   kind(coverAt((o + 0.5) * ${COVER.toFixed(1)}), (1.0 - w.x) * (1.0 - w.y), a, b); kind(coverAt((o + vec2(1.5, 0.5)) * ${COVER.toFixed(1)}), w.x * (1.0 - w.y), a, b);
   kind(coverAt((o + vec2(0.5, 1.5)) * ${COVER.toFixed(1)}), (1.0 - w.x) * w.y, a, b); kind(coverAt((o + 1.5) * ${COVER.toFixed(1)}), w.x * w.y, a, b);
-  a *= a * a; a *= a; b *= b * b; b *= b; float sum = dot(a, vec4(1.0)) + dot(b, vec3(1.0)); a /= max(sum, 1e-4); b /= max(sum, 1e-4); }`).replace('#include <color_fragment>', `
+  a *= a * a; a *= a; b *= b * b; b *= b; float sum = dot(a, vec4(1.0)) + dot(b, vec4(1.0)); a /= max(sum, 1e-4); b /= max(sum, 1e-4); }`).replace('#include <color_fragment>', `
 { vec2 u = (vLand - cutAt) / ${SIZE.toFixed(1)} + 0.5; if (u.x > 0.0 && u.y > 0.0 && u.x < 1.0 && u.y < 1.0 && texture2D(cuts, u).r > 0.5) discard; }
 float water = 0.0;
 #ifdef PLAIN
-{ vec4 a; vec3 b; kinds(vLand, a, b); water = step(0.5, a.y); vec3 rest = a.x * vec3(0.135, 0.20, 0.055) + a.y * vec3(0.33, 0.32, 0.30) + a.z * vec3(0.06, 0.10, 0.03) + a.w * vec3(0.52, 0.44, 0.30) + b.x * vec3(0.22, 0.235, 0.16) + b.y * vec3(0.27, 0.21, 0.145) + b.z * vec3(0.17);
+{ vec4 a; vec4 b; kinds(vLand, a, b); water = step(0.5, a.y); vec3 rest = a.x * vec3(0.135, 0.20, 0.055) + a.y * vec3(0.33, 0.32, 0.30) + a.z * vec3(0.06, 0.10, 0.03) + a.w * vec3(0.52, 0.44, 0.30) + b.x * vec3(0.22, 0.235, 0.16) + b.y * vec3(0.27, 0.21, 0.145) + b.z * vec3(0.17) + b.w * vec3(0.11, 0.205, 0.05);
   diffuseColor.rgb = mix(rest * (0.9 + 0.2 * vnoise(vLand * 0.07)), vec3(0.03, 0.09, 0.09), water); bare = water; rRough = mix(0.96, 0.2, water); }
 #else
-{ float big = fbm(vLand * 0.006), mid = fbm(vLand * 0.07), px = fwidth(vLand.x) + fwidth(vLand.y), fine = vnoise(vLand * 5.0), close = 1.0 - smoothstep(0.1, 0.8, px); vec4 pa; vec3 pb; kinds(vLand, pa, pb);
+{ float big = fbm(vLand * 0.006), mid = fbm(vLand * 0.07), px = fwidth(vLand.x) + fwidth(vLand.y), fine = vnoise(vLand * 5.0), close = 1.0 - smoothstep(0.1, 0.8, px); vec4 pa; vec4 pb; kinds(vLand, pa, pb);
   vec3 g = mix(vec3(0.085, 0.15, 0.035), vec3(0.19, 0.25, 0.075), mid); g = mix(g, vec3(0.27, 0.24, 0.13), smoothstep(0.56, 0.74, big) * 0.6); g *= 0.86 + 0.28 * mix(0.5, fine, close);
   vec3 wood = mix(vec3(0.035, 0.07, 0.018), vec3(0.085, 0.125, 0.04), mid) * (0.8 + 0.4 * vnoise(vLand * 0.4)), sand = vec3(0.52, 0.44, 0.30) * (0.88 + 0.2 * mid), works = mix(vec3(0.30, 0.22, 0.14), vec3(0.24, 0.20, 0.15), mid);
-  vec3 paving = vec3(0.27, 0.265, 0.25) * (0.86 + 0.24 * mid) * (0.95 + 0.1 * mix(0.5, fine, close)), paved = vec3(0.17, 0.17, 0.17) * (0.86 + 0.28 * mid), town = mix(g, paving, smoothstep(0.38, 0.5, fbm(vLand * 0.045 + 9.0)));
-  vec3 rest = g * pa.x + wood * pa.z + sand * pa.w + town * pb.x + works * pb.y + paved * pb.z; float wet = pa.y; rest /= max(0.001, 1.0 - wet);
+  vec3 paving = vec3(0.27, 0.265, 0.25) * (0.86 + 0.24 * mid) * (0.95 + 0.1 * mix(0.5, fine, close)), paved = vec3(0.17, 0.17, 0.17) * (0.86 + 0.28 * mid), lawn = mix(vec3(0.085, 0.175, 0.038), vec3(0.135, 0.235, 0.062), mid) * (0.88 + 0.24 * mix(0.5, fine, close)) /* a park: mown, greener and more even than the grass elsewhere */, town = mix(g, paving, smoothstep(0.38, 0.5, fbm(vLand * 0.045 + 9.0)));
+  vec3 rest = g * pa.x + wood * pa.z + sand * pa.w + town * pb.x + works * pb.y + paved * pb.z + lawn * pb.w; float wet = pa.y; rest /= max(0.001, 1.0 - wet);
   // The water lies DROP metres below the land. Looking down through its edge, the eye meets the water itself, or the bank on the far side: worked out here along the line of sight, so it needs no shapes of its own.
   float dryness = 1.0 - smoothstep(0.42, 0.5, wet), kerb = smoothstep(0.03, 0.12, wet) * (1.0 - min(1.0, pa.w / max(0.001, 1.0 - wet))) * (1.0 - min(1.0, pa.z / max(0.001, 1.0 - wet))); vec3 stone = vec3(0.33, 0.32, 0.30) * (0.85 + 0.3 * mid); rest = mix(rest, stone, kerb * 0.85); vec2 at = vLand;
-  if (wet > 0.42) { vec3 eye = vec3(vLand.x, landY, vLand.y) - cameraPosition; vec2 run = eye.xz * (${DROP.toFixed(2)} / max(0.02 * length(eye), -eye.y)); float far = length(run); if (far > ${HIDE.toFixed(1)}) run *= ${HIDE.toFixed(1)} / far; vec4 sa; vec3 sb; kinds(vLand + run, sa, sb); at = vLand + run; float t = 1.0, edge = sa.y;
+  if (wet > 0.42) { vec3 eye = vec3(vLand.x, landY, vLand.y) - cameraPosition; vec2 run = eye.xz * (${DROP.toFixed(2)} / max(0.02 * length(eye), -eye.y)); float far = length(run); if (far > ${HIDE.toFixed(1)}) run *= ${HIDE.toFixed(1)} / far; vec4 sa; vec4 sb; kinds(vLand + run, sa, sb); at = vLand + run; float t = 1.0, edge = sa.y;
     if (sa.y < 0.5) { float lo = 0.0, hi = 1.0; for (int k = 0; k < 5; k++) { float m = (lo + hi) * 0.5; kinds(vLand + run * m, sa, sb); if (sa.y < 0.5) hi = m; else lo = m; } t = hi; at = vLand + run * t; kinds(at + normalize(run + 1e-4) * 1.5, sa, sb);
       float dry = max(0.001, 1.0 - sa.y), soft = clamp((sa.z + sa.w) / dry, 0.0, 1.0), rows = vnoise(vec2((at.x + at.y) * 1.6, t * 9.0)); vec3 side = mix(stone * (0.62 + 0.5 * rows), mix(wood * 1.6 + vec3(0.05, 0.035, 0.02), sand * 0.86, clamp(sa.w / max(0.001, sa.z + sa.w), 0.0, 1.0)), soft);
       side *= mix(1.0, 0.42, smoothstep(0.55, 0.8, t)); rest = mix(rest, side, 1.0 - dryness); }

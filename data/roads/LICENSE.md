@@ -14,3 +14,4 @@
 - `public/map/parking.json`: the public roadside parking lots contain URA's lot outlines (25 December 2026), made available under the terms of the
   [Singapore Open Data Licence 1.0](https://datamall.lta.gov.sg/content/datamall/en/SingaporeOpenDataLicence.html); the other lots are placed on streets that
   OpenStreetMap says have parking (ODbL, as above). Made by `tools/build-parking.ts`.
+- `public/map/paths.json` (park connectors) and the parks in the map squares: made from OpenStreetMap by `tools/build-parks.ts` (ODbL, as above).

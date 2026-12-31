@@ -18,7 +18,7 @@ export interface Stop { x: number; z: number; name: string; code: string; /** Wh
 export interface Deck { rail: boolean; wide: number; pts: [x: number, z: number, h: number][] }
 /** cover: what the land is, a cell of 8 m at a time: see LAND. */
 export interface Tile { streets: Street[]; buildings: Building[]; signals: Signal[]; stops: Stop[]; decks: Deck[]; cover: Uint8Array; boxes?: Box[]; /** Pieces that make up the finer buildings, by tools/build-parts.ts. */ parts?: Building[] }
-export const LAND = { grass: 0, water: 1, wood: 2, sand: 3, town: 4, works: 5, paved: 6 };
+export const LAND = { grass: 0, water: 1, wood: 2, sand: 3, town: 4, works: 5, paved: 6, /** By tools/build-parks.ts. */ park: 7 };
 
 class Out { private b = new Uint8Array(1 << 16); private n = 0; private words = new Map<string, number>(); readonly list: string[] = [];
   byte(v: number) { if (this.n === this.b.length) { const c = new Uint8Array(this.b.length * 2); c.set(this.b); this.b = c; } this.b[this.n++] = v; }

@@ -39,6 +39,8 @@
     "build:junctions": "node --experimental-strip-types --no-warnings --max-old-space-size=6000 tools/build-junctions.ts",
     "build:buses": "node --experimental-strip-types --no-warnings --max-old-space-size=6000 tools/build-buses.ts",
     "build:parts": "node --experimental-strip-types --no-warnings --max-old-space-size=6000 tools/build-parts.ts",
+    "build:parks": "node --experimental-strip-types --no-warnings --max-old-space-size=6000 tools/build-parks.ts",
+    "settle:lights": "node --experimental-strip-types --no-warnings --max-old-space-size=6000 tools/settle-lights.ts",
     "build:cameras": "node --experimental-strip-types tools/build-cameras.ts",
     "check:roads": "node --experimental-strip-types --no-warnings tools/check-roads.ts",
     "check:floating": "node --experimental-strip-types --no-warnings --max-old-space-size=6000 tools/check-floating.ts",
