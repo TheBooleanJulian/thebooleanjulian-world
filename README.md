@@ -104,7 +104,7 @@ as long as the game is public; the game's credits link to them. **Keep our own c
 | `tools/`, `data/roads/` | The map pipeline and its data (including URA's parking lots, see `data/roads/LICENSE.md`) |
 | `public/map/`, `public/roads/` | The built map that games load |
 | `models/` | Blender sources of the street furniture, outside the published package: the bus stops |
-| `public/models/*.glb` | The low-poly car bodies built by `models/` in Straits Run and listed in `SHELLS`: the civilian cars, plus the police, army and ambulance bodies. `loadShell(id)` fetches one and `CarModel.wear()` puts it on; a game that does neither keeps the body built in code. `taxi_sign.glb` is the roof sign every taxi wears, on any body (`src/vehicle/sign.ts`). `bus_stop.glb` holds the bus stops |
+| `public/models/*.glb` | The low-poly car bodies built by `models/` in Straits Run and listed in `SHELLS`: the civilian cars, plus the police, army and ambulance bodies. Lorries, buses and motorcycles are listed in `FRAMES`: `Fleet.wearAll()` puts them on traffic, and a motorcycle carries the drawn rider. `loadShell(id)` fetches one and `CarModel.wear()` puts it on; a game that does neither keeps the body built in code. `taxi_sign.glb` is the roof sign every taxi wears, on any body (`src/vehicle/sign.ts`). `bus_stop.glb` holds the bus stops |
 
 ## License
 
