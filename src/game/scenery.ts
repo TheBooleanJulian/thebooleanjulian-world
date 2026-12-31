@@ -12,6 +12,7 @@ import { FLAT, GRASS } from '../roads/land.ts';
 import { LAMPS } from '../roads/street-material.ts';
 import type { Network } from './network.ts';
 import type { Post, Solids } from './solids.ts';
+import type { Knockables, KnockDef } from './knockables.ts';
 
 const CELL = 300, WHITE = new THREE.Color(1, 1, 1), HEDGE = new THREE.Color(0x5f7a42), PETALS = [0xc23d80, 0xd0669c, 0xa53a78, 0xd884ae].map(c => new THREE.Color(c));
 /** Street lamp, foot at the origin, arm along +x. Double lamps stand in the median. */
@@ -26,7 +27,7 @@ function glowTexture() {
   for (let i = 0; i <= 10; i++) r.addColorStop(i / 10, `rgba(255,176,92,${(0.85 * (1 - i / 10) ** 3.2).toFixed(3)})`); g.fillStyle = r; g.fillRect(0, 0, 64, 64); const t = new THREE.CanvasTexture(c); t.colorSpace = THREE.SRGBColorSpace; return t;
 }
 
-interface Plant { m: THREE.Matrix4; c: THREE.Color }
+interface Plant { m: THREE.Matrix4; c: THREE.Color; /** Where a lamp's glow points start in the tile's list, and how many. */ glowStart?: number; glowCount?: number }
 type Kind = 'rain' | 'tall' | 'bushes' | 'double' | 'single';
 interface Tile { x: number; z: number; group: THREE.Group; plants: THREE.InstancedMesh[]; /** What a car can hit: the lamps, and each kind of tree in the order it is drawn. */ lamps: Post[]; trunks: Post[][]; shown: number }
 
@@ -41,6 +42,8 @@ export class Scenery implements Listener {
   private shapes = { rain: rainTree(), tall: tallTree(), bushes: bush(), double: lampShape(true), single: lampShape(false) }; private heads = { double: headShape(true), single: headShape(false) };
 
   /** Where trunks and lamp posts are listed, so that cars hit them. */ solids: Solids | null = null;
+  /** Lampposts that can be knocked down. */
+  knockables: Knockables | null = null;
   private island: Island | null;
   constructor(net: Network, island: Island | null = null) {
     this.net = net; this.island = island; for (const st of net.strips) this.note(st);
@@ -52,14 +55,14 @@ export class Scenery implements Listener {
   private build(key: string): Tile {
     const net = this.net, [cx, cz] = key.split(',').map(Number), ox = (cx + 0.5) * CELL, oz = (cz + 0.5) * CELL, rnd = random(((cx * 7919 + cz * 104729) >>> 0) + 1965), sets: Record<Kind, Plant[]> = { rain: [], tall: [], bushes: [], double: [], single: [] }, glows: number[] = [];
     const all = net.all ?? net.index, land = this.island?.ground ?? FLAT, clear = (x: number, z: number, m: number) => all.at(x, z, m).length === 0 && !all.boxes?.at(x, z, 1.2, m + 0.3) && !this.island?.stopAt(x, z, 0.5), q = new THREE.Quaternion(), up = new THREE.Vector3(0, 1, 0), v = new THREE.Vector3(), s = new THREE.Vector3();
-    const add = (kind: Kind, x: number, y: number, z: number, yaw: number, sx: number, sy: number, sz: number, c = WHITE) => sets[kind].push({ m: new THREE.Matrix4().compose(v.set(x - ox, y + land.at(x, z), z - oz), q.setFromAxisAngle(up, yaw), s.set(sx, sy, sz)), c });
+    const add = (kind: Kind, x: number, y: number, z: number, yaw: number, sx: number, sy: number, sz: number, c = WHITE) => { const p: Plant = { m: new THREE.Matrix4().compose(v.set(x - ox, y + land.at(x, z), z - oz), q.setFromAxisAngle(up, yaw), s.set(sx, sy, sz)), c }; sets[kind].push(p); return p; };
     const leaf = () => new THREE.Color().setHSL(0.24 + rnd() * 0.07, 0.12, 0.72 + rnd() * 0.22);
     for (const [st, i0] of this.cells.get(key)!) for (let i = i0; i < st.n && (i === i0 || i % 40); i++) {
       if (Math.floor(st.x[i] / CELL) !== cx || Math.floor(st.z[i] / CELL) !== cz) break;
       const rx = -st.tz[i], rz = st.tx[i], y = st.up[i], gap = st.median[i], shared = gap !== 255, yaw = Math.atan2(-st.tx[i], -st.tz[i]), main = st.kind === 'carriageway';
       if (st.street) { this.line(st, i, rnd, clear, add, glows, ox, oz, leaf); continue; }
       const lamp = lampAt(net, st, i);
-      if (lamp) { add(lamp.double ? 'double' : 'single', lamp.x, lamp.foot - land.at(lamp.x, lamp.z), lamp.z, lamp.yaw, 1, (lamp.top - lamp.foot) / LAMP_H, 1); for (const [hx, hz] of lamp.heads) glows.push(hx - ox, lamp.top - 0.1, hz - oz); }
+      if (lamp) { const start = glows.length, p = add(lamp.double ? 'double' : 'single', lamp.x, lamp.foot - land.at(lamp.x, lamp.z), lamp.z, lamp.yaw, 1, (lamp.top - lamp.foot) / LAMP_H, 1); p.glowStart = start; p.glowCount = lamp.heads.length; for (const [hx, hz] of lamp.heads) glows.push(hx - ox, lamp.top - 0.1, hz - oz); }
       if (!main) continue; const beds = Math.sin(i * 0.045) + Math.sin(i * 0.017 + 2), along = yaw;
       // The median: trees, trimmed high enough for lorries, wherever it is wide enough and at ground level; low planting stays on bridges and by the signs.
       const planted = shared && !!(st.flags[i] & FLAG.median) && gap >= 16 && y < 1.5 && y > 0.9 && !(st.flags[i] & FLAG.deck), signed = planted && this.signed(st.x[i], st.z[i]), mine = st.tx[i] + st.tz[i] * 1e-3 > 0; // one side plants it, not both
@@ -81,16 +84,27 @@ export class Scenery implements Listener {
     };
     // Shuffled so that lower settings thin the planting evenly.
     for (const k of ['rain', 'tall', 'bushes'] as const) { const ps = sets[k]; for (let i = ps.length - 1; i > 0; i--) { const j = Math.floor(rnd() * (i + 1)); [ps[i], ps[j]] = [ps[j], ps[i]]; } const m = inst(this.shapes[k], this.leaves, ps, k !== 'bushes'); if (m) plants.push(m); }
-    for (const k of ['double', 'single'] as const) { inst(this.shapes[k], this.steel, sets[k], true, false); inst(this.heads[k], this.head, sets[k], false, false); }
-    if (glows.length) { const pg = new THREE.BufferGeometry(); pg.setAttribute('position', new THREE.Float32BufferAttribute(glows, 3)); g.add(new THREE.Points(pg, this.glow)); }
-    const posts = (k: Kind, r: number, tall: number): Post[] => sets[k].map(({ m: { elements: e } }) => ({ x: e[12] + ox, y: e[13] - 0.4, z: e[14] + oz, r: r * Math.hypot(e[0], e[1], e[2]), tall: tall * e[5] + 0.4 }));
-    return { x: ox, z: oz, group: g, plants, lamps: [...posts('single', 0.14, LAMP_H), ...posts('double', 0.14, LAMP_H)], trunks: [posts('rain', 0.32, 3.6), posts('tall', 0.24, 6)], shown: -1 };
+    const lampMeshes: Partial<Record<'single' | 'double', { pole: THREE.InstancedMesh; head: THREE.InstancedMesh }>> = {};
+    for (const k of ['double', 'single'] as const) { const pole = inst(this.shapes[k], this.steel, sets[k], true, false), head = inst(this.heads[k], this.head, sets[k], false, false); if (pole && head) lampMeshes[k] = { pole, head }; }
+    let glowGeo: THREE.BufferGeometry | null = null; if (glows.length) { glowGeo = new THREE.BufferGeometry(); glowGeo.setAttribute('position', new THREE.Float32BufferAttribute(glows, 3)); g.add(new THREE.Points(glowGeo, this.glow)); }
+    const keyOf = (kind: 'single' | 'double', x: number, z: number) => `lamp:${kind}:${Math.round(x * 10)}:${Math.round(z * 10)}`;
+    const posts = (k: Kind, r: number, tall: number): Post[] => sets[k].map((p) => { const e = p.m.elements, key = k === 'single' || k === 'double' ? keyOf(k, e[12] + ox, e[14] + oz) : undefined; return { x: e[12] + ox, y: e[13] - 0.4, z: e[14] + oz, r: r * Math.hypot(e[0], e[1], e[2]), tall: tall * e[5] + 0.4, ...(key ? { key } : {}) }; });
+    const single = posts('single', 0.14, LAMP_H), double = posts('double', 0.14, LAMP_H), byKey = new Map([...single, ...double].map(p => [p.key!, p])), glowBase = glows.slice(), defs: KnockDef[] = [];
+    if (this.knockables) for (const k of ['single', 'double'] as const) { const mesh = lampMeshes[k]; if (!mesh) continue; sets[k].forEach((p, index) => {
+      const e = p.m.elements, x = e[12] + ox, y = e[13], z = e[14] + oz, id = keyOf(k, x, z), base = p.m, start = p.glowStart ?? 0, count = p.glowCount ?? 0, m = new THREE.Matrix4();
+      defs.push({ id, kind: 'lamp', x, y, z, height: LAMP_H * e[5], radius: 0.14, posts: [byKey.get(id)!],
+        apply: motion => { m.multiplyMatrices(motion, base); mesh.pole.setMatrixAt(index, m); mesh.head.setMatrixAt(index, m); mesh.pole.instanceMatrix.needsUpdate = true; mesh.head.instanceMatrix.needsUpdate = true; },
+        hide: hidden => { if (!glowGeo) return; const pos = glowGeo.attributes.position as THREE.BufferAttribute; for (let j = 0; j < count; j++) pos.setY(start / 3 + j, hidden ? -1000 : glowBase[start + j * 3 + 1]); pos.needsUpdate = true; } });
+    }); }
+    const t: Tile = { x: ox, z: oz, group: g, plants, lamps: [...single, ...double], trunks: [posts('rain', 0.32, 3.6), posts('tall', 0.24, 6)], shown: -1 };
+    this.knockables?.register(t, defs);
+    return t;
   }
   /** Along a street: a lamp every so often on the left, matching the light the road shows, and trees between them on both sides, where the pavement has room. */
-  private line(st: Strip, i: number, rnd: () => number, clear: (x: number, z: number, m: number) => boolean, add: (kind: Kind, x: number, y: number, z: number, yaw: number, sx: number, sy: number, sz: number, c?: THREE.Color) => void, glows: number[], ox: number, oz: number, leaf: () => THREE.Color) {
+  private line(st: Strip, i: number, rnd: () => number, clear: (x: number, z: number, m: number) => boolean, add: (kind: Kind, x: number, y: number, z: number, yaw: number, sx: number, sy: number, sz: number, c?: THREE.Color) => Plant, glows: number[], ox: number, oz: number, leaf: () => THREE.Color) {
     if (i >= st.n - 1 || Math.abs(st.up[i] - 1.2) > 0.6) return; const s0 = st.s[i], s1 = st.s[i + 1], rank = st.street!.rank;
     const spot = (s: number, side: number, off: number) => { const t = (s - s0) / (s1 - s0), h = (st.half[i] + off + (st.street!.park ? setback(st, s, side) : 0)) * side; /* behind the parked cars */ return [st.x[i] + (st.x[i + 1] - st.x[i]) * t - st.tz[i] * h, st.z[i] + (st.z[i + 1] - st.z[i]) * t + st.tx[i] * h]; };
-    for (let k = Math.ceil((s0 - LAMPS / 2) / LAMPS); k * LAMPS + LAMPS / 2 < s1; k++) { let [x, z] = spot(k * LAMPS + LAMPS / 2, -1, 0.7); if (this.island?.stopAt(x, z, 0.5)) [x, z] = spot(k * LAMPS + LAMPS / 2, -1, 4.2); /* behind a bus stop */ if (!clear(x, z, 0.1) || this.blocked(x, z)) continue; const tall = rank < 4 ? 1 : 0.75, yaw = Math.atan2(-st.tx[i], -st.tz[i]); add('single', x, 1.25, z, yaw, tall, tall, tall); glows.push(x - st.tz[i] * REACH * tall - ox, 1.2 + LAMP_H * tall + this.island!.ground.at(x, z), z + st.tx[i] * REACH * tall - oz); }
+    for (let k = Math.ceil((s0 - LAMPS / 2) / LAMPS); k * LAMPS + LAMPS / 2 < s1; k++) { let [x, z] = spot(k * LAMPS + LAMPS / 2, -1, 0.7); if (this.island?.stopAt(x, z, 0.5)) [x, z] = spot(k * LAMPS + LAMPS / 2, -1, 4.2); /* behind a bus stop */ if (!clear(x, z, 0.1) || this.blocked(x, z)) continue; const tall = rank < 4 ? 1 : 0.75, yaw = Math.atan2(-st.tx[i], -st.tz[i]), p = add('single', x, 1.25, z, yaw, tall, tall, tall); p.glowStart = glows.length; p.glowCount = 1; glows.push(x - st.tz[i] * REACH * tall - ox, 1.2 + LAMP_H * tall + this.island!.ground.at(x, z), z + st.tx[i] * REACH * tall - oz); }
     const every = rank < 4 ? 12 : 17; for (let k = Math.ceil(s0 / every); k * every < s1; k++) for (const side of [-1, 1]) { const r = rnd(), size = 0.62 + rnd() * 0.35, turn = rnd() * 6.3, tint = leaf(); if (r < 0.3 || Math.abs(((k * every) % LAMPS) - LAMPS / 2) < 3) continue; const [x, z] = spot(k * every, side, VERGE + r * 0.8); if (clear(x, z, 1.4) && !this.blocked(x, z) && this.dry(x, z)) add(r > 0.62 ? 'rain' : 'tall', x, GRASS, z, turn, size, size, size, tint); }
   }
   private dry(x: number, z: number) { return !this.island || this.island.cover(x, z) !== LAND.water; }
@@ -111,7 +125,7 @@ export class Scenery implements Listener {
     for (const [k, t] of this.tiles) {
       const d = Math.hypot(t.x - x, t.z - z); t.group.visible = d < reach; for (const m of t.plants) m.count = Math.floor(m.instanceMatrix.count * density);
       if (this.solids && d < 420 && t.shown !== density) { t.shown = density; this.solids.set(t, [...t.lamps, ...t.trunks.flatMap(l => l.slice(0, Math.floor(l.length * density)))]); } // only the trees that are drawn
-      if (d > reach + CELL) { this.group.remove(t.group); this.solids?.drop(t); for (const o of t.group.children) { if (o instanceof THREE.InstancedMesh) o.dispose(); else if (o instanceof THREE.Points) o.geometry.dispose(); } this.tiles.delete(k); }
+      if (d > reach + CELL) { this.group.remove(t.group); this.knockables?.drop(t); this.solids?.drop(t); for (const o of t.group.children) { if (o instanceof THREE.InstancedMesh) o.dispose(); else if (o instanceof THREE.Points) o.geometry.dispose(); } this.tiles.delete(k); }
     }
   }
 }
