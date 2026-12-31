@@ -5,8 +5,15 @@ import { Breakdown } from './breakdown.ts';
 import { Damage, type Impact } from './damage.ts';
 import type { VehicleSpec } from './spec.ts';
 
-/** steer: -1 left to 1 right. Pedals: 0 to 1. Holding the brake at a standstill selects reverse. */
+/** steer: -1 left to 1 right. Pedals: 0 to 1. Holding the brake at a standstill selects reverse after REVERSE_HOLD seconds. */
 export interface Controls { steer: number; throttle: number; brake: number; handbrake: boolean }
+/** Seconds the brake must be held at a standstill before reverse engages, so a stop does not slip straight into reverse. */
+export const REVERSE_HOLD = 0.4;
+/** With automatic throttle on, the car pulls away by itself while the player steers and brakes. Any pedal or the handbrake takes over, and letting go of the brake after reversing drives on forwards. */
+export function autoThrottle(input: Controls, on: boolean): Controls {
+  if (!on || input.handbrake || input.brake > 0.02 || input.throttle > 0.02) return input;
+  return { ...input, throttle: 1 };
+}
 export interface Telemetry {
   speed: number; forward: number; lateral: number; rpm: number; gear: number; steer: number;
   throttle: number; brake: number; slip: number; grounded: number; compression: number[];
@@ -34,6 +41,7 @@ export class Car {
   private world: RAPIER.World;
   private ray = new RAPIER.Ray({ x: 0, y: 0, z: 0 }, { x: 0, y: -1, z: 0 });
   private shiftWait = 0;
+  private reverseWait = 0;
   private yawInertia = 0;
   /** Dents and what they cost the car. */
   readonly damage = new Damage();
@@ -64,7 +72,7 @@ export class Car {
     this.anchors.splice(0, 4, ...[[-1, -1], [1, -1], [-1, 1], [1, 1]].map(([x, z]) => ({ x: (x * spec.track) / 2, y, z: (z * spec.wheelbase) / 2 })));
   }
   /** Becomes another vehicle, as new. Call between physics steps, and place() it afterwards. */
-  swap(spec: VehicleSpec) { this.charge = 0; this.spec = spec; this.damage.clear(); this.engine.clear(); this.telemetry.rpm = spec.idle; this.fit(); this.reshape([0, 0], [0, 0]); }
+  swap(spec: VehicleSpec) { this.charge = 0; this.spec = spec; this.damage.clear(); this.engine.clear(); this.telemetry.rpm = spec.idle; this.reverseWait = 0; this.fit(); this.reshape([0, 0], [0, 0]); }
 
   /**
    * The outline that other things hit: a hull around the lower body, the bonnet and boot, and the glasshouse up to the roof, each end
@@ -95,7 +103,7 @@ export class Car {
     b.setTranslation({ x, y: y + this.spec.cgHeight + 0.05, z }, true);
     b.setRotation({ x: 0, y: Math.sin(yaw / 2), z: 0, w: Math.cos(yaw / 2) }, true);
     b.setLinvel({ x: tx * speed, y: 0, z: tz * speed }, true); b.setAngvel({ x: 0, y: 0, z: 0 }, true);
-    this.telemetry.gear = 1; this.telemetry.steer = 0;
+    this.telemetry.gear = 1; this.telemetry.steer = 0; this.reverseWait = 0;
   }
 
   private torqueAt(rpm: number): number {
@@ -146,8 +154,13 @@ export class Car {
     const forward = dot(v, fwd), speed = Math.hypot(v.x, v.y, v.z);
 
     let throttle = clamp(input.throttle, 0, 1), brake = clamp(input.brake, 0, 1);
-    if (t.gear > 0 && brake > 0.1 && throttle < 0.1 && forward < 0.6) t.gear = -1;
-    else if (t.gear < 0 && throttle > 0.1 && forward > -0.6) t.gear = 1;
+    if (t.gear > 0 && brake > 0.1 && throttle < 0.1 && forward < 0.6) {
+      this.reverseWait += dt;
+      if (this.reverseWait >= REVERSE_HOLD) t.gear = -1;
+    } else {
+      this.reverseWait = 0;
+      if (t.gear < 0 && throttle > 0.1 && forward > -0.6) t.gear = 1;
+    }
     if (t.gear < 0) [throttle, brake] = [forward < -12 ? 0 : brake, throttle];
 
     // At speed, full lock asks for roughly what the tyres can give, so a tap doesn't spin the car.
