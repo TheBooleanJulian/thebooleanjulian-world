@@ -2,7 +2,7 @@ import type { Object3D } from 'three';
 
 /** Where the small lamps and the bonnet's fold go on a body, in metres above the road; x is metres out from the middle. */
 export interface Fit { url: string; /** Indicators front and back, and the reversing lamps: [x, height]. */ front: [number, number]; rear: [number, number]; white: [number, number];
-  /** How far the headlamps are above the Aldis's. */ lamps: number; /** Above this a crushed end folds up; below it, it only shortens. */ fold: number; /** A pickup's tailgate: hinged at its foot, it drops outwards. */ drops?: true;
+  /** How far the headlamps are above the Aldis's. */ lamps: number; /** Above this a crushed end folds up; below it, it only shortens. */ fold: number; /** A pickup's tailgate: hinged at its foot, it drops outwards. */ drops?: true; /** Its paint and markings are in the body's own picture, so no colour is laid over them. */ painted?: true;
   /** Where a goods van carries an advert on each side: its middle along the van, length, height, and how far out its foot and its top are. */ ad?: [z: number, long: number, y: number, foot: number, top: number] }
 /** The bodies made in Blender (models/ in Straits Run), by the id of the design each one is of. */
 export const SHELLS: Record<string, Fit> = {
@@ -38,17 +38,17 @@ export const SHELLS: Record<string, Fit> = {
   krv: { url: '/models/krv.glb', front: [0.74, 0.93], rear: [0.76, 1.12], white: [0.55, 1.095], lamps: 0.26, fold: 0.88 },
   latytude: { url: '/models/latytude.glb', front: [0.8, 0.75], rear: [0.76, 0.945], white: [0.75, 0.888], lamps: 0.075, fold: 0.74 },
   // Police, army and ambulance bodies: the paint is in the body's own picture, so these are never tinted.
-  'rav-police': { url: '/models/rav_police.glb', front: [0.74, 0.92], rear: [0.74, 1.108], white: [0.52, 1.076], lamps: 0.295, fold: 0.86 },
-  'kruze-police': { url: '/models/kruze_police.glb', front: [0.74, 0.781], rear: [0.7, 0.933], white: [0.6, 0.831], lamps: 0.156, fold: 0.721 },
-  'imprezza-police': { url: '/models/imprezza_police.glb', front: [0.7, 0.716], rear: [0.7, 0.88], white: [0.58, 0.774], lamps: 0.091, fold: 0.656 },
-  'tukson-police': { url: '/models/tukson_police.glb', front: [0.76, 0.954], rear: [0.72, 1.097], white: [0.56, 1.068], lamps: 0.329, fold: 0.894 },
-  'pajyro-police': { url: '/models/pajyro_police.glb', front: [0.78, 0.991], rear: [0.84, 1.176], white: [0.81, 1.074], lamps: 0.366, fold: 0.931 },
-  'kruzer-police': { url: '/models/kruzer_police.glb', front: [0.8, 0.998], rear: [0.78, 1.083], white: [0.56, 0.988], lamps: 0.373, fold: 0.938 },
-  'hylux-police': { url: '/models/hylux_police.glb', front: [0.8, 1.02], rear: [0.82, 1.071], white: [0.8, 0.887], lamps: 0.395, fold: 0.96, drops: true },
-  'sprynter-police': { url: '/models/sprynter_police.glb', front: [0.84, 1.04], rear: [0.92, 1.3], white: [0.92, 1.102], lamps: 0.415, fold: 0.98 },
-  'gurka-police': { url: '/models/gurka_police.glb', front: [0.86, 1.375], rear: [1.03, 1.404], white: [1.03, 1.146], lamps: 0.75, fold: 1.315 },
-  'everust-ouv': { url: '/models/everust_ouv.glb', front: [0.8, 1.053], rear: [0.84, 1.224], white: [0.82, 1.025], lamps: 0.428, fold: 0.993 },
-  ambul: { url: '/models/sprynter_ambulance.glb', front: [0.84, 1.04], rear: [0.92, 1.3], white: [0.92, 1.102], lamps: 0.415, fold: 0.98 },
+  'rav-police': { url: '/models/rav_police.glb', front: [0.74, 0.92], rear: [0.74, 1.108], white: [0.52, 1.076], lamps: 0.295, fold: 0.86, painted: true },
+  'kruze-police': { url: '/models/kruze_police.glb', front: [0.74, 0.781], rear: [0.7, 0.933], white: [0.6, 0.831], lamps: 0.156, fold: 0.721, painted: true },
+  'imprezza-police': { url: '/models/imprezza_police.glb', front: [0.7, 0.716], rear: [0.7, 0.88], white: [0.58, 0.774], lamps: 0.091, fold: 0.656, painted: true },
+  'tukson-police': { url: '/models/tukson_police.glb', front: [0.76, 0.954], rear: [0.72, 1.097], white: [0.56, 1.068], lamps: 0.329, fold: 0.894, painted: true },
+  'pajyro-police': { url: '/models/pajyro_police.glb', front: [0.78, 0.991], rear: [0.84, 1.176], white: [0.81, 1.074], lamps: 0.366, fold: 0.931, painted: true },
+  'kruzer-police': { url: '/models/kruzer_police.glb', front: [0.8, 0.998], rear: [0.78, 1.083], white: [0.56, 0.988], lamps: 0.373, fold: 0.938, painted: true },
+  'hylux-police': { url: '/models/hylux_police.glb', front: [0.8, 1.02], rear: [0.82, 1.071], white: [0.8, 0.887], lamps: 0.395, fold: 0.96, drops: true, painted: true },
+  'sprynter-police': { url: '/models/sprynter_police.glb', front: [0.84, 1.04], rear: [0.92, 1.3], white: [0.92, 1.102], lamps: 0.415, fold: 0.98, painted: true },
+  'gurka-police': { url: '/models/gurka_police.glb', front: [0.86, 1.375], rear: [1.03, 1.404], white: [1.03, 1.146], lamps: 0.75, fold: 1.315, painted: true },
+  'everust-ouv': { url: '/models/everust_ouv.glb', front: [0.8, 1.053], rear: [0.84, 1.224], white: [0.82, 1.025], lamps: 0.428, fold: 0.993, painted: true },
+  ambul: { url: '/models/sprynter_ambulance.glb', front: [0.84, 1.04], rear: [0.92, 1.3], white: [0.92, 1.102], lamps: 0.415, fold: 0.98, painted: true },
 };
 
 /** A lorry, bus or motorcycle made in Blender. It has no doors, bonnet or bumpers of its own to lose, so CarModel can't wear it: the fleet draws it (traffic/fleet.ts), for the traffic and
@@ -67,6 +67,7 @@ export const FRAMES: Record<string, Frame> = {
   redscorpyon: { url: '/models/redscorpyon.glb', front: [0.2, 0.75], rear: [0.17, 0.72], lamps: 0.03, mount: { hip: [0, 0.9, 0.3], hand: [0.33, 1.04, -0.17], knee: [0.17, 0.86, -0.1], foot: [0.13, 0.42, -0.12], lean: 0.08 } },
   redrhyno: { url: '/models/redrhyno.glb', front: [0.8, 0.9], rear: [0.86, 0.9], lamps: 0.18 },
   'pump-ladder': { url: '/models/pump_ladder.glb', front: [1.1, 0.89], rear: [1.1, 1.17], lamps: -0.11 },
+  /* the older fire engine, the one met in traffic */ fireeng: { url: '/models/fireeng.glb', front: [1.1, 0.89], rear: [1.1, 1.17], lamps: -0.11 },
   cpl60: { url: '/models/cpl60.glb', front: [1.1, 0.89], rear: [1.1, 1.17], lamps: -0.11 },
   fivetonner: { url: '/models/fivetonner.glb', front: [1, 0.93], rear: [1, 1.07], lamps: -0.07 },
   'f55-ambulance': { url: '/models/f55_ambulance.glb', front: [0.88, 1.2], rear: [1.05, 0.93], lamps: 0.2 },
@@ -77,6 +78,8 @@ export const FRAMES: Record<string, Frame> = {
 };
 /** Every body made in Blender, for the fleet. */
 export const BODIES: Record<string, Fit | Frame> = { ...SHELLS, ...FRAMES };
+/** Whether a design comes ready painted, markings and all: a paint chosen for it changes nothing but the finish. */
+export const painted = (id: string): boolean => !!FRAMES[id] || !!SHELLS[id]?.painted;
 
 /** Loads a body made in Blender, for CarModel.wear() or the fleet. The loader is fetched only when this is called. */
 export async function loadShell(id = 'aldis'): Promise<Object3D> {
