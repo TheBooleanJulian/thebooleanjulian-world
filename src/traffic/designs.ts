@@ -374,7 +374,7 @@ export const DESIGNS: Design[] = [
     cab: { L: 1.95, W: 2.42, H: 2.75, screen: 1.8, slope: 0.18, round: 0.09 },
     front: [P(0.82, 1.1, 1.1, 1.38, 'head'), M(0.76, 1.15, 1.6, 'black'), M(0.72, 1.4, 1.44, 'chrome', 0.02), M(1.12, 0.6, 0.86, 'dark'), M(0.26, 0.86, 0.98, 'plate', 0.03)],
     rear: [P(0.9, 1.15, 0.72, 0.86, 'tail'), M(0.26, 0.72, 0.84, 'plate')] } },
-  // Fire engine
+  // Fire engine: an older one, which the traffic has. Its Blender body (FRAMES in vehicle/shell.ts) is painted already
   { id: 'fireeng', name: 'MAAN Fire Engine', group: 'lorry', power: 'diesel', weight: 0.12, tints: [0xb3161c], body: { type: 'lorry', L: 8.2, W: 2.49, r: 0.5, axles: [1.4, 5.9], load: 'fire', loadH: 2.0, loadTone: 0xb3161c,
     cab: { L: 1.9, W: 2.45, H: 2.85, screen: 1.7, slope: 0.12, round: 0.08 },
     front: [P(0.82, 1.1, 1.1, 1.38, 'head'), M(0.76, 1.15, 1.6, 'black'), M(0.72, 1.4, 1.44, 'chrome', 0.02), M(1.12, 0.6, 0.86, 'dark'), M(0.26, 0.86, 0.98, 'plate', 0.03)],

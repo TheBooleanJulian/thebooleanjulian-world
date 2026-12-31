@@ -3,6 +3,7 @@ import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { finer, onHub, TONES, type G, type RiderBody, type Shape } from './bodies.ts';
 import { busSigns } from './buses.ts';
 import { riderShape } from './riders.ts';
+import { beaconsOf, type Beacon } from '../vehicle/beacons.ts';
 import type { Frame } from '../vehicle/shell.ts';
 
 /** Parts of a Blender body that only the player's own car ever shows: under the bonnet, in the boot, behind the bumpers. */
@@ -14,7 +15,7 @@ const MOST = 0.7, MOST_HEAVY = 1;
  * body's own picture, map; a piece of plain colour has a u below 0 there, which the materials in fleet.ts read as "no picture".
  * frame: a lorry, bus or motorcycle. A lorry or bus stands on its axles in Blender, but the fleet, the dents and the physics count from the middle of its length, so it is moved there. rider:
  * the drawn motorcycle this is one of, whose rider gets on. */
-export function shellShape(scene: THREE.Object3D, frame?: Frame, rider?: RiderBody): { shape: Shape; map: THREE.Texture | null; /** Where the roof is highest, along the body and up: the place for a taxi's sign. */ roof: [number, number] } {
+export function shellShape(scene: THREE.Object3D, frame?: Frame, rider?: RiderBody): { shape: Shape; map: THREE.Texture | null; /** Where the roof is highest, along the body and up: the place for a taxi's sign. */ roof: [number, number]; /** The lamps on it that flash. */ beacons: Beacon[] } {
   const root = scene.getObjectByName('Body')?.parent ?? scene; root.updateWorldMatrix(true, true); const home = root.matrixWorld.clone().invert(), hub = new THREE.Vector3();
   if (frame && !rider) { const b = new THREE.Box3(); for (const c of root.children) if (!c.name.startsWith('Mirror')) b.expandByObject(c, true); b.applyMatrix4(home); home.premultiply(new THREE.Matrix4().makeTranslation(0, 0, -(b.min.z + b.max.z) / 2)); }
   const lists: Record<'paint' | 'trim' | 'tail' | 'head' | 'plate', G[]> = { paint: [], trim: [], tail: [], head: [], plate: [] }; let map: THREE.Texture | null = null;
@@ -46,5 +47,5 @@ export function shellShape(scene: THREE.Object3D, frame?: Frame, rider?: RiderBo
     const { front, side: [y, d], rear } = frame.signs, solid = [skin, new THREE.Mesh(shape.trim, both)]; shape.paint.computeBoundingBox(); const nose = shape.paint.boundingBox!.min.z, hit = (from: [number, number, number], to: [number, number, number]) => { const p = new THREE.Raycaster(new THREE.Vector3(...from), new THREE.Vector3(...to)).intersectObjects(solid)[0]?.point; if (!p) throw new Error('A bus sign has nothing to lie on'); return p; };
     const low = hit([0.3, front - 0.09, -20], [0, 0, 1]).z, high = hit([0.3, front + 0.09, -20], [0, 0, 1]).z; shape.sign = finer(busSigns({ y: front, z: (low + high) / 2 - 0.02, lean: Math.atan2(high - low, 0.18) }, { x: -hit([-20, y, nose + d], [1, 0, 0]).x + 0.012, y, z: nose + d }, { y: rear, z: Math.max(hit([0.1, rear - 0.1, 20], [0, 0, -1]).z, hit([0.1, rear + 0.1, 20], [0, 0, -1]).z) + 0.015 }), 0.8);
   }
-  return { shape, map, roof };
+  return { shape, map, roof, beacons: beaconsOf(root, home) };
 }

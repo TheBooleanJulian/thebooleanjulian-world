@@ -6,12 +6,15 @@ import { indoors as matt } from '../core/surface.ts';
 import { Interior } from './interior.ts';
 import { pool } from '../core/glow.ts';
 import { cutBumper } from './cut.ts';
+import { beaconsOf, lights, type Beacon } from './beacons.ts';
 import { SHELLS } from './shell.ts';
 import { taxiWord, type SignShape } from './sign.ts';
 import { PANEL_OFF, PANEL_TEAR, tearsAt, WHEEL_OFF } from './damage.ts';
 import { spline } from '../traffic/bodies.ts';
 import { tube, tyre as roundTyre, turned, at as station } from '../traffic/round.ts';
 
+/** What a police car or an ambulance wears on its roof, in parts of its own. */
+const FITTED = /^(Lightbar|Beacon_|Roof_|Roll_Bar|Snorkel)/;
 /**
  * An original compact saloon, modelled in code, with the proportions of a current Corolla-class saloon (about 4.6 m long, 1.8 m wide,
  * 1.43 m tall, 2.7 m between the axles): a low bonnet, a steep windscreen, the roof's highest point over the front seats, a sloping
@@ -247,7 +250,8 @@ this.sideMirror(x, base, W, body, trim, dark, amber);
     const take = (name: string, into: THREE.Object3D = this.group, from?: THREE.Vector3): THREE.Mesh[] => { const part = root.getObjectByName(name), out: THREE.Mesh[] = []; part?.traverse(o => { if (!(o instanceof THREE.Mesh)) return; const own = o.material as THREE.MeshStandardMaterial; if (own.name === 'Body' && !lined.map) { lined.map = own.map; lined.needsUpdate = true; }
       const g = (o.geometry as THREE.BufferGeometry).clone().applyMatrix4(home.clone().multiply(o.matrixWorld)).translate(0, base, 0); if (from) g.translate(-from.x, -from.y, -from.z); const m = new THREE.Mesh(g, known[own.name] ?? own); m.castShadow = true; for (const q of [m.material].flat()) q.shadowSide = THREE.DoubleSide; into.add(m); out.push(m); g.computeBoundingBox(); const at = g.boundingBox!.getCenter(new THREE.Vector3()), end = at.z < 0 ? -1 : 1; if (into === this.group && (own.name === 'Plate' || (own.name === 'Wheels' && end < 0) || (name === 'Bumper_Front' && o.parent?.name === 'Plate_Front'))) { this.riders.push({ m, at, end, lie: NaN }); return; }
       this.panels.push({ g, first: Float32Array.from((g.attributes.position as THREE.BufferAttribute).array), push: new Float32Array(g.attributes.position.count * 3), deep: own.name === 'Mechanical' && name !== 'Boot_Lid' && !name.startsWith('Bumper'), from }); }); return out; };
-    for (const n of ['Body', 'Glass', 'Trim', 'Lights_Front', 'Lights_Rear', 'Underside', 'Underside_Detail']) take(n);
+    for (const n of ['Body', 'Glass', 'Trim', 'Lights_Front', 'Lights_Rear', 'Underside', 'Underside_Detail', ...root.children.map(o => o.name).filter(n => FITTED.test(n))]) take(n);
+    this.ready = !!fit.painted; this.fitBeacons(beaconsOf(root, home), base);
     this.bumpers = ['Front', 'Rear'].map(n => ({ parts: take(`Bumper_${n}`), behind: take(`Behind_${n}`), off: false }));
     for (const [name, bays, most] of [['Bonnet', ['Engine_Bay', 'Engine'], 0.34], ['Boot_Lid', ['Boot_Bay'], fit.drops ? 1.1 : -0.6]] as const) { const at = new THREE.Vector3().setFromMatrixPosition(home.clone().multiply(root.getObjectByName(name)!.matrixWorld)); at.y += base; const hinge = new THREE.Group(); hinge.position.copy(at); this.group.add(hinge); take(name, hinge, at); this.lids.push({ hinge, under: bays.flatMap(b => take(b)), most, open: 0, off: false }); }
     this.motor = take('Engine_Hybrid');
@@ -264,6 +268,13 @@ this.sideMirror(x, base, W, body, trim, dark, amber);
   }
   /** The body colour with the panel lines drawn on it, on a body that has them; and the paint chosen last. */
   private lined: THREE.MeshPhysicalMaterial | null = null; private worn: [number, number] = [-1, 0];
+  /** Its paint is in its picture: no colour is laid over it. */ private ready = false;
+  /** The glow of each roof lamp, ahead of it and behind it, so that the lamp's own case never hides both. */
+  private beacons: { b: Beacon; glow: THREE.Sprite[] }[] = [];
+  private fitBeacons(list: Beacon[], base: number) {
+    if (!list.length) return; const map = pool('rgba(255,255,255,1)', 'rgba(255,255,255,0)');
+    this.beacons = list.map(b => { const m = new THREE.SpriteMaterial({ map, color: new THREE.Color(b.hex).multiplyScalar(2.4), blending: THREE.AdditiveBlending, depthWrite: false, fog: false, toneMapped: false }); return { b, glow: [-0.24, 0.24].map(d => { const s = new THREE.Sprite(m); s.position.set(b.x, b.y + base + 0.02, b.z + d); s.scale.setScalar(0.62); s.visible = false; s.renderOrder = 3; this.group.add(s); return s; }) }; });
+  }
   /** Whether there is a hybrid's inverter and its orange cables under the bonnet. */
   /** A taxi's roof sign, on its highest point: put on once with fitSign(), and shown only while the car is a taxi. */
   private cab: THREE.Group | null = null; private isCab = false;
@@ -358,7 +369,7 @@ this.sideMirror(x, base, W, body, trim, dark, amber);
   private lamps() { const on = this.high.visible; this.beam.intensity = this.dark * (on ? 2600 : 900); this.head.color.setScalar(this.broken[0] ? 0.15 : on ? 5 : 0.85 + this.dark * 3); }
 
   /** Paints the car. colour -1: its usual pearl white. finish: an index into FINISHES. */
-  paint(colour: number, finish: number) { this.worn = [colour, finish]; for (const m of this.lined ? [this.coat, this.lined] : [this.coat]) { m.color.setHex(colour < 0 ? 0xf1f1ec : colour); const usual = colour < 0 && !finish; m.metalness = usual ? 0.12 : [0.2, 0.85, 0, 0.1][finish]; m.roughness = usual ? 0.3 : [0.34, 0.27, 0.92, 0.28][finish]; m.clearcoat = finish === 2 ? 0 : 1; const pearl = finish === 3 ? 1 : 0; if ((m.iridescence > 0) !== !!pearl) m.needsUpdate = true; m.iridescence = pearl; m.iridescenceIOR = 1.9; m.iridescenceThicknessRange = [180, 520]; } }
+  paint(colour: number, finish: number) { if (this.ready) colour = -1; this.worn = [colour, finish]; for (const m of this.lined ? [this.coat, this.lined] : [this.coat]) { m.color.setHex(colour < 0 ? 0xf1f1ec : colour); const usual = colour < 0 && !finish; m.metalness = usual ? 0.12 : [0.2, 0.85, 0, 0.1][finish]; m.roughness = usual ? 0.3 : [0.34, 0.27, 0.92, 0.28][finish]; m.clearcoat = finish === 2 ? 0 : 1; const pearl = finish === 3 ? 1 : 0; if ((m.iridescence > 0) !== !!pearl) m.needsUpdate = true; m.iridescence = pearl; m.iridescenceIOR = 1.9; m.iridescenceThicknessRange = [180, 520]; } }
   private coat!: THREE.MeshPhysicalMaterial;
   /** Another vehicle is being driven: this car's body is not drawn, but its lights and its interior still serve. */
   bare(on: boolean) { this.bared = on; const mine = new Set<THREE.Object3D>(); this.interior.group.traverse(o => mine.add(o)); this.group.traverse(o => { if (!mine.has(o)) o.layers.set(on ? 31 : 0); }); for (const l of [this.beam]) l.layers.set(0); }
@@ -377,7 +388,8 @@ this.sideMirror(x, base, W, body, trim, dark, amber);
     [this.nod, this.nodV] = step(this.nod, this.nodV + jolt * 0.5, Math.max(-0.05, Math.min(0.04, ahead * 0.0042))); [this.tip, this.tipV] = step(this.tip, this.tipV, Math.max(-0.06, Math.min(0.06, across * 0.0052)));
     this.rock.setFromEuler(new THREE.Euler(this.nod, 0, this.tip)); this.level.copy(this.rock).invert(); this.group.quaternion.multiply(this.rock);
   }
-  update(anchors: { x: number; y: number; z: number }[], compression: number[], steer: number, forward: number, braking: boolean, dt: number, lamps = { left: false, right: false, reverse: false }) {
+  update(anchors: { x: number; y: number; z: number }[], compression: number[], steer: number, forward: number, braking: boolean, dt: number, lamps: { left: boolean; right: boolean; reverse: boolean; /** Roof lamps: unset when they are off, otherwise which half of the blink it is. */ alarm?: boolean } = { left: false, right: false, reverse: false }) {
+    for (const { b, glow } of this.beacons) for (const s of glow) s.visible = lamps.alarm !== undefined && lights(b, lamps.alarm);
     [lamps.left, lamps.right].forEach((on, i) => on ? this.amber[i].color.setRGB(2.3, 0.85, 0.04) : this.amber[i].color.setRGB(0.22, 0.1, 0.02));
     if (lamps.reverse) this.white.color.setScalar(1.9); else this.white.color.setScalar(0.32 + this.dark * 0.1);
     if (this.interior.group.visible) this.interior.update(steer);
