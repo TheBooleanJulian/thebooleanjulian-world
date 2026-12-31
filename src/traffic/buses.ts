@@ -11,6 +11,11 @@ function pane(w: number, h: number, corner: number, fine: boolean): G { const s 
 function sign(w: number, h: number, u0: number, u1: number): G { const g = new THREE.PlaneGeometry(w, h).toNonIndexed(), uv = g.attributes.uv as THREE.BufferAttribute; for (let i = 0; i < uv.count; i++) uv.setX(i, u0 + (u1 - u0) * uv.getX(i)); return g; }
 const onSide = (g: G, side: number, x: number, y: number, z: number) => g.rotateY((side * Math.PI) / 2).translate(side * x, y, z), onBack = (g: G, x: number, y: number, z: number) => g.translate(x, y, z), onFront = (g: G, x: number, y: number, z: number, lean: number) => g.rotateY(Math.PI).rotateX(lean).translate(x, y, z);
 
+/** The signs of a bus made in Blender, whose panels are blank: the service and where it goes in front, and the number alone behind the front door and in the rear window. */
+export function busSigns(front: { y: number; z: number; lean: number }, side: { x: number; y: number; z: number }, rear: { y: number; z: number }): G {
+  return mergeGeometries([onFront(sign(1.64, 0.22, 0, 1), 0, front.y, front.z, front.lean), onSide(sign(0.68, 0.23, 0, NUMBER), -1, side.x, side.y, side.z), onBack(sign(0.66, 0.24, 0, NUMBER), 0, rear.y, rear.z)]);
+}
+
 /**
  * Buses and coaches. The glass is one dark band down each side, divided by thin posts, at the height of the seats; the windscreen sits in a
  * black surround with the service number and destination above it; the number shows again beside the front door and at the top of the back.
