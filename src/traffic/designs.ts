@@ -19,7 +19,7 @@ export interface Design { id: string; name: string; group: Group; power: Power; 
   /** A prime mover pulls a semi-trailer that bends behind it (TRAILERS). */
   trailer?: 20 | 40;
   /** A sports car's own driving figures (sports.ts). */ sport?: Sport;
-  /** A service vehicle (police, army): weight 0 and never picked for ordinary traffic, kept for games that offer it as a ride. */
+  /** A police, fire or army vehicle. pick() does not read this: its weight alone sets how often it turns up in ordinary traffic (weight 0 keeps it out), and games can also offer it as a ride. */
   service?: true }
 
 const P = (x0: number, x1: number, y0: number, y1: number, c: Tone, d?: number): Panel => ({ x: [x0, x1], y: [y0, y1], c, d });
@@ -374,7 +374,7 @@ export const DESIGNS: Design[] = [
     cab: { L: 1.95, W: 2.42, H: 2.75, screen: 1.8, slope: 0.18, round: 0.09 },
     front: [P(0.82, 1.1, 1.1, 1.38, 'head'), M(0.76, 1.15, 1.6, 'black'), M(0.72, 1.4, 1.44, 'chrome', 0.02), M(1.12, 0.6, 0.86, 'dark'), M(0.26, 0.86, 0.98, 'plate', 0.03)],
     rear: [P(0.9, 1.15, 0.72, 0.86, 'tail'), M(0.26, 0.72, 0.84, 'plate')] } },
-  // Fire engine
+  // Fire engine: an older one, which the traffic has. Its Blender body (FRAMES in vehicle/shell.ts) is painted already
   { id: 'fireeng', name: 'MAAN Fire Engine', group: 'lorry', power: 'diesel', weight: 0.12, tints: [0xb3161c], body: { type: 'lorry', L: 8.2, W: 2.49, r: 0.5, axles: [1.4, 5.9], load: 'fire', loadH: 2.0, loadTone: 0xb3161c,
     cab: { L: 1.9, W: 2.45, H: 2.85, screen: 1.7, slope: 0.12, round: 0.08 },
     front: [P(0.82, 1.1, 1.1, 1.38, 'head'), M(0.76, 1.15, 1.6, 'black'), M(0.72, 1.4, 1.44, 'chrome', 0.02), M(1.12, 0.6, 0.86, 'dark'), M(0.26, 0.86, 0.98, 'plate', 0.03)],
@@ -411,8 +411,8 @@ export const DESIGNS: Design[] = [
   // MAN A95 (ND323F) double-decker with a Gemilang body
   { id: 'a95', name: 'MAAN A-95', group: 'bus', power: 'diesel', weight: 0.6, tints: GREEN, body: { type: 'bus', L: 12.0, W: 2.55, H: 4.4, r: 0.5, axles: [2.6, 7.6, 9.0], decks: 2, rake: 0.12, round: 0.08, doors: [[0.5, 1.7], [5.3, 6.5]], skirt: 0x2b3b2c, band: 0xa8d050,
     front: [P(0.78, 1.18, 0.5, 0.74, 'head'), M(1.22, 0.3, 0.48, 'black'), M(0.26, 0.52, 0.64, 'plate', 0.03)], rear: [P(1.0, 1.2, 0.6, 1.3, 'tail'), M(0.9, 0.5, 1.5, 'black'), M(0.26, 0.4, 0.52, 'plate')] } },
-  // BYD BC12A04: electric, with batteries in a long pod on the roof
-  { id: 'b12', name: 'BYT B12', group: 'bus', power: 'ev', weight: 0.3, tints: GREEN, body: { type: 'bus', L: 12.0, W: 2.55, H: 3.2, r: 0.5, axles: [2.7, 8.6], decks: 1, pod: [3.0, 9.0, 0.35], rake: 0.2, round: 0.14, doors: [[0.4, 1.6], [5.2, 6.4]], skirt: 0x2b3b2c, band: 0xa8d050,
+  // BYD BC12A04: electric, with batteries in a long pod on the roof. Its Blender body (FRAMES in vehicle/shell.ts) is painted already; the green here is for the drawn one.
+  { id: 'b12', name: 'BYT B12', group: 'bus', power: 'ev', weight: 0.3, tints: GREEN, body: { type: 'bus', L: 12.0, W: 2.55, H: 2.92, r: 0.5, axles: [2.95, 8.85], decks: 1, pod: [3.0, 9.0, 0.33], rake: 0.2, round: 0.14, doors: [[0.4, 1.6], [5.2, 6.4]], skirt: 0x2b3b2c, band: 0xa8d050,
     front: [P(0.8, 1.18, 0.5, 0.66, 'head'), M(1.2, 0.3, 0.46, 'black'), M(0.26, 0.5, 0.62, 'plate', 0.03)], rear: [P(1.0, 1.2, 0.7, 1.4, 'tail'), M(0.26, 0.4, 0.52, 'plate')] } },
   // Alexander Dennis Enviro500 MMC: a double-decker on three axles
   { id: 'envyro', name: 'Alexandre Denis Envyro 500', group: 'bus', power: 'diesel', weight: 0.3, tints: GREEN, body: { type: 'bus', L: 12.1, W: 2.55, H: 4.3, r: 0.5, axles: [2.6, 7.9, 9.3], decks: 2, rake: 0.3, round: 0.16, doors: [[0.5, 1.7], [5.0, 6.2]], skirt: 0x2b3b2c, band: 0xa8d050,
@@ -493,19 +493,44 @@ DESIGNS.push(
   like('alfard', { id: 'vyano', name: 'Merzedes-Bens Vyano', power: 'diesel' }, { L: 5.008, W: 1.901, H: 1.89, wb: 3.2, fo: 0.9, r: 0.34 }),
   like('cklass', { id: 'eklass', name: 'Merzedes-Bens E-Klass', power: 'diesel' }, { L: 4.868, W: 1.854, H: 1.474, wb: 2.874, fo: 0.84, r: 0.335 }),
 );
-// Police and army vehicles: the livery is painted into each Blender body, so they are never tinted. A weight of 0 and service: true keep them
-// out of the ordinary traffic while the garage still lists a ride for each.
+// Police and army vehicles: the livery is painted into each Blender body, so they are never tinted. Their weights are our own estimates of how rare they are, as a share of their group: about 1% for the patrol saloons and SUVs, 0.8% for the police vans, and 0.4% for the armoured Gurka and the Everust OUV (checked in shell.test.ts). service: true marks them;
+// the garage lists a ride for each.
 DESIGNS.push(
-  like('harryer', { id: 'rav-police', name: 'Doyoda Rav Patrol', group: 'suv', power: 'hybrid', service: true, tints: [0xffffff] }, { L: 4.6, W: 1.855, H: 1.685, wb: 2.69, fo: 1.0, r: 0.36 }),
-  like('kamry', { id: 'kruze-police', name: 'Honta Kruze Patrol', group: 'saloon', power: 'petrol', service: true, tints: [0xffffff] }, { L: 4.6, W: 1.8, H: 1.48, wb: 2.69, fo: 0.98, r: 0.335 }),
-  like('vyos', { id: 'imprezza-police', name: 'Mitsubashi Imprezza Patrol', group: 'saloon', power: 'petrol', service: true, tints: [0xffffff] }, { L: 4.46, W: 1.74, H: 1.45, wb: 2.52, fo: 0.88, r: 0.32 }),
-  like('harryer', { id: 'tukson-police', name: 'Hyunday Tukson Patrol', group: 'suv', power: 'diesel', service: true, tints: [0xffffff] }, { L: 4.47, W: 1.86, H: 1.65, wb: 2.67, fo: 1.0, r: 0.355 }),
-  like('vellfyre', { id: 'pajyro-police', name: 'Mitsubashi Pajyro Patrol', group: 'suv', power: 'diesel', service: true, tints: [0xffffff] }, { L: 4.9, W: 1.87, H: 1.88, wb: 2.8, fo: 0.95, r: 0.385 }),
-  like('vellfyre', { id: 'kruzer-police', name: 'Doyoda Kruzer Patrol', group: 'suv', power: 'diesel', service: true, tints: [0xffffff] }, { L: 4.95, W: 1.98, H: 1.85, wb: 2.85, fo: 0.95, r: 0.39 }),
-  like('hylux', { id: 'hylux-police', name: 'Doyoda Hylux Patrol', group: 'van', power: 'diesel', service: true, tints: [0xffffff] }, { L: 5.26, W: 1.765, H: 1.795, wb: 3.085, fo: 0.96, r: 0.375 }),
-  like('sprynter', { id: 'sprynter-police', name: 'Merzedes-Bens Sprynter Patrol', group: 'van', power: 'diesel', service: true, tints: [0xffffff] }, { L: 6.0, W: 2.0, H: 2.6, wb: 3.8, fo: 0.95, r: 0.365 }),
-  like('sprynter', { id: 'gurka-police', name: 'MAAN Gurka Patrol', group: 'van', power: 'diesel', service: true, tints: [0xffffff] }, { L: 6.2, W: 2.5, H: 2.55, wb: 3.72, fo: 0.95, r: 0.52 }),
-  like('vellfyre', { id: 'everust-ouv', name: 'Fourd Everust OUV', group: 'suv', power: 'diesel', service: true, tints: [0xffffff] }, { L: 4.9, W: 1.9, H: 1.85, wb: 2.85, fo: 0.95, r: 0.39 }),
+  like('harryer', { id: 'rav-police', name: 'Doyoda Rav Patrol', group: 'suv', power: 'hybrid', weight: 0.1, service: true, tints: [0xffffff] }, { L: 4.6, W: 1.855, H: 1.685, wb: 2.69, fo: 1.0, r: 0.36 }),
+  like('kamry', { id: 'kruze-police', name: 'Honta Kruze Patrol', group: 'saloon', power: 'petrol', weight: 0.11, service: true, tints: [0xffffff] }, { L: 4.6, W: 1.8, H: 1.48, wb: 2.69, fo: 0.98, r: 0.335 }),
+  like('vyos', { id: 'imprezza-police', name: 'Mitsubashi Imprezza Patrol', group: 'saloon', power: 'petrol', weight: 0.11, service: true, tints: [0xffffff] }, { L: 4.46, W: 1.74, H: 1.45, wb: 2.52, fo: 0.88, r: 0.32 }),
+  like('harryer', { id: 'tukson-police', name: 'Hyunday Tukson Patrol', group: 'suv', power: 'diesel', weight: 0.1, service: true, tints: [0xffffff] }, { L: 4.47, W: 1.86, H: 1.65, wb: 2.67, fo: 1.0, r: 0.355 }),
+  like('vellfyre', { id: 'pajyro-police', name: 'Mitsubashi Pajyro Patrol', group: 'suv', power: 'diesel', weight: 0.1, service: true, tints: [0xffffff] }, { L: 4.9, W: 1.87, H: 1.88, wb: 2.8, fo: 0.95, r: 0.385 }),
+  like('vellfyre', { id: 'kruzer-police', name: 'Doyoda Kruzer Patrol', group: 'suv', power: 'diesel', weight: 0.1, service: true, tints: [0xffffff] }, { L: 4.95, W: 1.98, H: 1.85, wb: 2.85, fo: 0.95, r: 0.39 }),
+  like('hylux', { id: 'hylux-police', name: 'Doyoda Hylux Patrol', group: 'van', power: 'diesel', weight: 0.045, service: true, tints: [0xffffff] }, { L: 5.26, W: 1.765, H: 1.795, wb: 3.085, fo: 0.96, r: 0.375 }),
+  like('sprynter', { id: 'sprynter-police', name: 'Merzedes-Bens Sprynter Patrol', group: 'van', power: 'diesel', weight: 0.045, service: true, tints: [0xffffff] }, { L: 6.0, W: 2.0, H: 2.6, wb: 3.8, fo: 0.95, r: 0.365 }),
+  like('sprynter', { id: 'gurka-police', name: 'MAAN Gurka Patrol', group: 'van', power: 'diesel', weight: 0.023, service: true, tints: [0xffffff] }, { L: 6.2, W: 2.5, H: 2.55, wb: 3.72, fo: 0.95, r: 0.52 }),
+  like('vellfyre', { id: 'everust-ouv', name: 'Fourd Everust OUV', group: 'suv', power: 'diesel', weight: 0.04, service: true, tints: [0xffffff] }, { L: 4.9, W: 1.9, H: 1.85, wb: 2.85, fo: 0.95, r: 0.39 }),
+);
+// The lorries, motorcycles and buses with Blender bodies of their own (FRAMES in vehicle/shell.ts). What is drawn from these lines is only the stand-in until that has loaded.
+const SCDF = 0xb3161c, OLIVE = 0x4b5236;
+/** The face and tail of a cab-over lorry. */
+const FACE = { front: [P(0.6, 0.9, 0.8, 1.0, 'head'), M(0.56, 0.84, 1.1, 'black'), M(0.9, 0.5, 0.7, 'dark'), M(0.26, 0.54, 0.66, 'plate', 0.03)], rear: [P(0.72, 0.92, 0.8, 1.0, 'tail'), M(0.26, 0.5, 0.62, 'plate')] };
+DESIGNS.push(
+  // BMW R 1250 RT-P and F 800 GS, of the traffic police
+  { id: 'r1250-police', name: 'BWM R-1250 RT Patrol', group: 'moto', power: 'petrol', weight: 0.062, service: true, tints: [0xffffff], body: { type: 'rider', style: 'adventure', L: 2.23, W: 0.95, H: 1.75, wb: 1.49, r: 0.315, seat: 0.85 } },
+  { id: 'f800-police', name: 'BWM F-800 GZ Patrol', group: 'moto', power: 'petrol', weight: 0.062, service: true, tints: [0xffffff], body: { type: 'rider', style: 'adventure', L: 2.3, W: 0.95, H: 1.8, wb: 1.57, r: 0.335, seat: 0.9 } },
+  // Piaggio MP3: the fire service's three-wheeled scooter
+  { id: 'redscorpyon', name: 'Pyaggio Red Scorpyon', group: 'moto', power: 'petrol', weight: 0.031, service: true, tints: [SCDF], body: { type: 'rider', style: 'scooter', L: 2.2, W: 0.87, H: 1.7, wb: 1.54, r: 0.31, seat: 0.8 } },
+  // Fire service: the light fire engine on a pick-up's chassis, the pump ladder and the combined platform ladder
+  like('rangr', { id: 'redrhyno', name: 'Fourd Red Rhyno', weight: 0.034, service: true, tints: [SCDF] }, { L: 5.42, W: 1.96, H: 2.3, wb: 3.26, fo: 1.015, r: 0.39 }),
+  { id: 'pump-ladder', name: 'Skania Pump Ladder', group: 'lorry', power: 'diesel', weight: 0.063, service: true, tints: [SCDF], body: { type: 'lorry', L: 8.8, W: 2.5, r: 0.49, axles: [1.66, 6.16], load: 'fire', loadH: 2.0, loadTone: SCDF, cab: { L: 2.0, W: 2.45, H: 2.85, screen: 1.7, slope: 0.12, round: 0.08 }, ...FACE } },
+  { id: 'cpl60', name: 'Skania CPL-60 Platform Ladder', group: 'lorry', power: 'diesel', weight: 0.051, service: true, tints: [SCDF], body: { type: 'lorry', L: 8.0, W: 2.5, r: 0.48, axles: [1.4, 5.54, 6.74], load: 'box', loadH: 2.7, loadTone: SCDF, cab: { L: 2.0, W: 2.45, H: 2.8, screen: 1.7, slope: 0.12, round: 0.08 }, ...FACE } },
+  // Army: the 5-tonner and the Ford F-550 field ambulance
+  { id: 'fivetonner', name: 'MAAN 5-Tonner', group: 'lorry', power: 'diesel', weight: 0.127, service: true, tints: [OLIVE], body: { type: 'lorry', L: 7.6, W: 2.5, r: 0.53, axles: [1.2, 5.6], load: 'canvas', loadH: 2.22, loadTone: OLIVE, cab: { L: 2.0, W: 2.45, H: 2.75, screen: 1.8, slope: 0.18 }, ...FACE } },
+  { id: 'f55-ambulance', name: 'Fourd F-55 Field Ambulance', group: 'lorry', power: 'diesel', weight: 0.076, service: true, tints: [OLIVE], body: { type: 'lorry', L: 6.5, W: 2.4, r: 0.455, axles: [0.91, 4.87], load: 'box', loadH: 2.04, loadTone: OLIVE, cab: { L: 1.9, W: 2.1, H: 2.2, screen: 1.4, slope: 0.3 }, ...FACE } },
+  // Electric city buses that Singapore has few of. As for the other buses, the weight is a thousandth of how many were bought (the fleet workbook): 4 BYD C6, 20 Linkker LM312 and 20 BYD K9
+  { id: 'c6', name: 'BYT C6', group: 'bus', power: 'ev', weight: 0.004, tints: GREEN, body: { type: 'bus', L: 8.62, W: 2.55, H: 2.92, r: 0.48, axles: [1.69, 6.49], decks: 1, pod: [1.2, 7.4, 0.43], rake: 0.18, round: 0.13, doors: [[0.22, 1.14], [3.95, 5.15]], skirt: 0x2b3b2c, band: 0xa8d050,
+    front: [P(0.98, 1.2, 0.5, 1.04, 'head'), M(0.7, 0.3, 0.42, 'black'), M(0.26, 0.46, 0.58, 'plate', 0.03)], rear: [P(0.9, 1.1, 0.78, 1.4, 'tail'), M(0.26, 0.54, 0.66, 'plate')] } },
+  { id: 'lm312', name: 'Lynkker LM-312', group: 'bus', power: 'ev', weight: 0.02, tints: GREEN, body: { type: 'bus', L: 10.2, W: 2.55, H: 2.92, r: 0.48, axles: [2.32, 7.42], decks: 1, pod: [1.2, 8.5, 0.43], rake: 0.18, round: 0.13, doors: [[0.35, 1.55], [4.55, 5.8], [8.02, 9.02]], skirt: 0x2b3b2c, band: 0xa8d050,
+    front: [P(0.98, 1.2, 0.5, 1.04, 'head'), M(0.7, 0.3, 0.42, 'black'), M(0.26, 0.46, 0.58, 'plate', 0.03)], rear: [P(0.9, 1.1, 0.7, 1.4, 'tail'), M(0.26, 0.54, 0.66, 'plate')] } },
+  { id: 'k9', name: 'BYT K9', group: 'bus', power: 'ev', weight: 0.02, tints: GREEN, body: { type: 'bus', L: 12.0, W: 2.55, H: 2.92, r: 0.48, axles: [2.65, 8.7], decks: 1, pod: [1.6, 10.1, 0.43], rake: 0.18, round: 0.13, doors: [[0.4, 1.7], [5.4, 6.7], [9.45, 10.6]], skirt: 0x2b3b2c, band: 0xa8d050,
+    front: [P(0.98, 1.2, 0.5, 1.04, 'head'), M(0.7, 0.3, 0.42, 'black'), M(0.26, 0.46, 0.58, 'plate', 0.03)], rear: [P(0.9, 1.1, 0.78, 1.4, 'tail'), M(0.26, 0.54, 0.66, 'plate')] } },
 );
 
 /** Taxis: the models that serve as taxis here, each in the colours of the fleets that run it, by the shares in Straits Run's docs/reference/singapore-vehicle-fleet-reference.xlsx
@@ -527,8 +552,8 @@ export function size(d: Design): { length: number; width: number; height: number
   if (b.type === 'lorry') return { length: b.L, width: Math.max(b.W, b.cab.W), height: Math.max(b.cab.H + (b.cab.pod ?? 0), b.load === 'fifth' ? 0 : b.load === 'container' ? b.r + 0.62 + 2.59 : b.load === 'mixer' ? b.r + 3.0 : b.load === 'crane' ? b.r + 2.34 : b.load === 'fire' ? b.r + 2.76 : b.load === 'tanker' ? b.r + 2.62 : b.load === 'bucket' ? b.r + 2.5 : b.r + 0.5 + b.loadH) };
   return { length: b.L, width: b.W, height: b.H + (b.type === 'bus' && b.pod ? b.pod[2] : 0) };
 }
-/** One design picked by weight from its group, never a service vehicle; `r` is between 0 and 1. */
+/** One design picked by weight from its group; a design with no weight (the garage-only rides) is never picked. `r` is between 0 and 1. */
 export function pick(group: Group, r: number): Design {
-  const list = DESIGNS.filter(d => d.group === group && !d.service), total = list.reduce((a, d) => a + d.weight, 0); let at = r * total;
+  const list = DESIGNS.filter(d => d.group === group && d.weight > 0), total = list.reduce((a, d) => a + d.weight, 0); let at = r * total;
   for (const d of list) { if (at < d.weight) return d; at -= d.weight; } return list[list.length - 1];
 }

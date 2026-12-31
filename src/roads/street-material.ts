@@ -35,7 +35,7 @@ float soaked = 0.0, deep = 0.0;
   float yellow = rank < 4.5 ? max(line(abs(x), half0 - 0.18, 0.07), line(abs(x), half0 - 0.36, 0.07)) : 0.0;
 ${patch ? `  // Its own paint. vLane: the kind, then what it needs; x, s: across and along.
   { int kind = int(vLane.x + 0.5); float a = vLane.y, b2 = vLane.z, c2 = vLane.w; white = 0.0; yellow = 0.0;
-    if (kind == 1) { float in1 = step(0.35, a), u = (x + s) * 0.70711, v = (x - s) * 0.70711, gap = 2.6; yellow = line(a, 0.3, 0.2); yellow = max(yellow, in1 * max(line(mod(u, gap), gap * 0.5, 0.15), line(mod(v, gap), gap * 0.5, 0.15))); }
+    if (kind == 1) { float in1 = step(0.35, a), u = (x + s) * 0.70711, v = (x - s) * 0.70711; yellow = line(a, 0.3, 0.2); yellow = max(yellow, in1 * max(line(u, 0.0, 1.6), line(v, 0.0, 1.6))); } // one big cross through the middle, not a repeating hatch
     if (kind == 2) { float walk = dashes(x + 60.0, 1.1, 0.7); white = max(line(s, ${WALK_FROM.toFixed(2)}, 0.22), line(s, ${WALK_TO.toFixed(2)}, 0.22)) * walk * step(abs(x), a - 0.35); white = max(white, line(s, ${LINE.toFixed(2)}, 0.38) * step(b2 + 0.3, x) * step(x, c2 - 0.3)); }
     if (kind == 3) { white = step(abs(s), ${(ZEBRA / 2).toFixed(1)}) * dashes(x + 60.0, 1.2, 0.6) * step(abs(x), a - 0.2); white = max(white, line(abs(s), ${(ZEBRA / 2 + 0.9).toFixed(1)}, 0.18) * dashes(x + 60.0, 1.0, 0.5)); }
     if (kind == 4) { white = line(abs(s), 1.6, 0.22) * dashes(x + 60.0, 1.1, 0.7) * step(abs(x), a - 0.35); white = max(white, step(x, b2 - 0.2) * step(0.3 - a, x) * line(s, ${(-LINE_OFF).toFixed(1)}, 0.38)); if (c2 < 0.5) white = max(white, step(b2 + 0.2, x) * step(x, a - 0.3) * line(s, ${LINE_OFF.toFixed(1)}, 0.38)); }
