@@ -68,3 +68,31 @@ test('strikeBox hits a post inside the vehicle footprint at speed, and skips oth
   assert.equal(k.strikeBox(10, 7, 2, 0, 4, 2, 0, 12), 1);
   assert.equal(k.isDown('lamp-1'), true);
 });
+
+test('an overhead sign falls when an upright is hit, not when a car drives under it', () => {
+  const k = new Knockables(), posts = [-8, 8].map(x => ({ x, y: 0, z: 0, r: 0.2, tall: 8.6 }));
+  k.register({}, [{ id: 'sign-1', kind: 'sign', x: 0, y: 0, z: 0, height: 8.6, radius: 0.3, posts, apply: () => {} }]);
+  assert.equal(k.strikeBox(0, 0, 0, 0, 4, 2, 0, -25), 0, 'under the middle');
+  assert.equal(k.strikeBox(8, 1.5, 0, 0, 4, 2, 0, -25), 1, 'into the right-hand upright');
+});
+
+test('a fast vehicle reaches a post before its body would touch the collider', () => {
+  const { k } = rig();
+  assert.equal(k.strikeBox(10, 5 + 2 + 0.6, 2, 0, 4, 2, 0, -60), 1);
+  const slow = rig().k;
+  assert.equal(slow.strikeBox(10, 5 + 2 + 0.6, 2, 0, 4, 2, 0, -5), 0);
+});
+
+test('a post whose tile is dropped in mid-fall is lying down when the tile returns', () => {
+  const k = new Knockables(), owner = {}, motion = new THREE.Matrix4(), def = { id: 'lamp-1', kind: 'lamp' as const, x: 10, y: 2, z: 5, height: 10, radius: 0.14, apply: (m: THREE.Matrix4) => motion.copy(m) };
+  k.register(owner, [def]); k.strike('lamp-1', 20, 0); k.update(0.1); k.drop(owner);
+  assert.equal(k.active, 0);
+  k.register(owner, [def]);
+  assert.equal(k.get('lamp-1')!.state, 'resting');
+  assert.ok(top(motion).y < 4);
+});
+
+test('the same blow always ends in the same place', () => {
+  const run = () => { const { k, motion } = rig(); k.strike('lamp-1', 14, 3); for (let i = 0; i < 1000; i++) k.update(1 / 120); return motion.toArray(); };
+  assert.deepEqual(run(), run());
+});

@@ -7,7 +7,8 @@ import type { Post, Solids } from './solids.ts';
 export type KnockKind = 'lamp' | 'signal' | 'beacon' | 'sign';
 /** Below this speed (m/s) a bump leaves the post standing and solid. At or above UPROOT_SPEED it is uprooted. */
 export const KNOCK_SPEED = 2.2, UPROOT_SPEED = 10;
-const CELL = 40, G = 9.81;
+/** Vehicles are swept this far ahead (s), more than a physics step, so a fast one takes the post out before it can touch its collider. */
+const CELL = 40, G = 9.81, AHEAD = 1 / 60;
 
 export interface KnockDef {
   /** Stable across a tile being dropped and built again. */
@@ -75,8 +76,10 @@ export class Knockables {
   private moved = new Set<KnockItem>();
 
   private cell(x: number, z: number) { return `${Math.floor(x / CELL)},${Math.floor(z / CELL)}`; }
-  private put(item: KnockItem) { const k = this.cell(item.x, item.z); let c = this.cells.get(k); if (!c) this.cells.set(k, (c = [])); if (!c.includes(item)) c.push(item); }
-  private take(item: KnockItem) { const c = this.cells.get(this.cell(item.x, item.z)); if (!c) return; const i = c.indexOf(item); if (i >= 0) c.splice(i, 1); if (!c.length) this.cells.delete(this.cell(item.x, item.z)); }
+  /** Where it stands on the ground: each upright, as a sign over the road has one on either side and nothing in the middle. */
+  private feet(item: KnockItem): { x: number; z: number }[] { return item.posts?.length ? item.posts : [item]; }
+  private put(item: KnockItem) { for (const p of this.feet(item)) { const k = this.cell(p.x, p.z); let c = this.cells.get(k); if (!c) this.cells.set(k, (c = [])); if (!c.includes(item)) c.push(item); } }
+  private take(item: KnockItem) { for (const p of this.feet(item)) { const k = this.cell(p.x, p.z), c = this.cells.get(k); if (!c) continue; const i = c.indexOf(item); if (i >= 0) c.splice(i, 1); if (!c.length) this.cells.delete(k); } }
 
   /** Lists the knockable furniture `owner` draws, in place of anything it registered before. */
   register(owner: object, defs: KnockDef[]) {
@@ -96,7 +99,9 @@ export class Knockables {
     const ids = this.owners.get(owner); if (!ids) return;
     for (const id of ids) {
       const item = this.live.get(id); if (!item) continue;
-      if (item.state !== 'standing') this.rest.set(id, { mode: item.mode === 'topple' ? 'topple' : 'uproot', px: item.px, py: item.py, pz: item.pz, qx: item.qx, qy: item.qy, qz: item.qz, qw: item.qw });
+      /* Caught in mid-fall: it is lying down by the time it is seen again. */ while (item.state === 'falling') this.step(item, 1 / 120);
+      this.moved.delete(item);
+      if (item.state !== 'standing') this.rest.set(id, { mode: item.mode, px: item.px, py: item.py, pz: item.pz, qx: item.qx, qy: item.qy, qz: item.qz, qw: item.qw });
       this.take(item); this.live.delete(id);
     }
     this.owners.delete(owner);
@@ -134,14 +139,17 @@ export class Knockables {
   /** Checks a vehicle's footprint against every standing post near it. Returns how many were knocked down. */
   strikeBox(x: number, z: number, y: number, yaw: number, length: number, width: number, vx: number, vz: number): number {
     const speed = Math.hypot(vx, vz); if (speed < KNOCK_SPEED || !this.cells.size) return 0;
-    const reach = Math.hypot(length / 2, width / 2) + 1, x0 = Math.floor((x - reach) / CELL), x1 = Math.floor((x + reach) / CELL), z0 = Math.floor((z - reach) / CELL), z1 = Math.floor((z + reach) / CELL);
-    const c = Math.cos(yaw), s = Math.sin(yaw); let hits = 0;
+    const reach = Math.hypot(length / 2, width / 2) + 1 + speed * AHEAD, x0 = Math.floor((x - reach) / CELL), x1 = Math.floor((x + reach) / CELL), z0 = Math.floor((z - reach) / CELL), z1 = Math.floor((z + reach) / CELL);
+    const c = Math.cos(yaw), s = Math.sin(yaw), across = Math.abs(vx * c - vz * s) * AHEAD, along = Math.abs(vx * s + vz * c) * AHEAD; let hits = 0;
     for (let a = x0; a <= x1; a++) for (let b = z0; b <= z1; b++) {
       const list = this.cells.get(`${a},${b}`); if (!list) continue;
       for (const item of list) {
         if (item.state !== 'standing' || Math.abs(item.y - y) > 3) continue;
-        const dx = item.x - x, dz = item.z - z, lx = dx * c - dz * s, lz = -dx * s - dz * c, r = (item.radius ?? 0.15) + 0.08;
-        if (Math.abs(lx) <= width / 2 + r && Math.abs(lz) <= length / 2 + r && this.strike(item.id, vx, vz)) hits++;
+        const r = (item.radius ?? 0.15) + 0.08;
+        for (const p of this.feet(item)) {
+          const dx = p.x - x, dz = p.z - z, lx = dx * c - dz * s, lz = -dx * s - dz * c;
+          if (Math.abs(lx) <= width / 2 + r + across && Math.abs(lz) <= length / 2 + r + along && this.strike(item.id, vx, vz)) { hits++; break; }
+        }
       }
     }
     return hits;
