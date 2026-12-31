@@ -144,7 +144,17 @@ test('the rare electric buses are met as often as their weight says, and carry p
 test('every taxi is a model we have, in the colours of its own fleets', () => {
   for (const m of TAXI_MODELS) { assert.ok(DESIGNS.some(d => d.id === m.id), m.id); for (let i = 0; i < 50; i++) assert.ok(m.colours.some(c => c.hex === taxiPaint(m.id, i / 50 + 0.0013))); }
   assert.ok(TAXI_MODELS.find(m => m.id === 'latytude')!.colours.length === 1); for (const d of DESIGNS.filter(d => d.weight === 0)) assert.ok(TAXI_MODELS.some(m => m.id === d.id) || d.service, `${d.id} is never met`);
-  for (const d of DESIGNS.filter(d => d.service)) { assert.equal(d.weight, 0, d.id); for (let i = 0; i < 100; i++) assert.notEqual(pick(d.group, (i + 0.5) / 100), d, `${d.id} turned up in ordinary traffic`); }
+});
+
+test('police and army cars with a weight are rare in ordinary traffic but do turn up: each is 0.2% to 1.2% of its group, and pick() gives it that share; the garage-only service rides are never picked', () => {
+  const N = 20000;
+  for (const d of DESIGNS.filter(d => d.service && d.weight > 0)) {
+    const total = DESIGNS.filter(o => o.group === d.group).reduce((a, o) => a + o.weight, 0), share = d.weight / total;
+    assert.ok(d.weight > 0, d.id); assert.ok(share >= 0.002 && share <= 0.012, `${d.id} is ${(share * 100).toFixed(2)}% of ${d.group}`);
+    let hits = 0; for (let k = 0; k < N; k++) if (pick(d.group, (k + 0.5) / N) === d) hits++;
+    assert.ok(Math.abs(hits / N - share) < 2 / N, `${d.id} is picked ${hits} times in ${N}, expected about ${(share * N).toFixed(0)}`);
+  }
+  for (const d of DESIGNS.filter(d => d.service && d.weight === 0)) for (let k = 0; k < N; k++) assert.notEqual(pick(d.group, (k + 0.5) / N), d, `${d.id} has no weight, so traffic must never pick it`);
 });
 
 for (const id of TAXI_MODELS.map(m => m.id).filter(id => SHELLS[id])) test(`the ${id} taxi has its sign standing on the roof, only while it is a taxi`, () => {

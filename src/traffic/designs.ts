@@ -19,7 +19,7 @@ export interface Design { id: string; name: string; group: Group; power: Power; 
   /** A prime mover pulls a semi-trailer that bends behind it (TRAILERS). */
   trailer?: 20 | 40;
   /** A sports car's own driving figures (sports.ts). */ sport?: Sport;
-  /** A service vehicle (police, fire, army): weight 0 and never picked for ordinary traffic, kept for games that offer it as a ride. */
+  /** A police, fire or army vehicle. pick() does not read this: its weight alone sets how often it turns up in ordinary traffic (weight 0 keeps it out), and games can also offer it as a ride. */
   service?: true }
 
 const P = (x0: number, x1: number, y0: number, y1: number, c: Tone, d?: number): Panel => ({ x: [x0, x1], y: [y0, y1], c, d });
@@ -493,19 +493,19 @@ DESIGNS.push(
   like('alfard', { id: 'vyano', name: 'Merzedes-Bens Vyano', power: 'diesel' }, { L: 5.008, W: 1.901, H: 1.89, wb: 3.2, fo: 0.9, r: 0.34 }),
   like('cklass', { id: 'eklass', name: 'Merzedes-Bens E-Klass', power: 'diesel' }, { L: 4.868, W: 1.854, H: 1.474, wb: 2.874, fo: 0.84, r: 0.335 }),
 );
-// Police and army vehicles: the livery is painted into each Blender body, so they are never tinted. A weight of 0 and service: true keep them
-// out of the ordinary traffic while the garage still lists a ride for each.
+// Police and army vehicles: the livery is painted into each Blender body, so they are never tinted. Their weights are our own estimates of how rare they are, as a share of their group: about 1% for the patrol saloons and SUVs, 0.8% for the police vans, and 0.4% for the armoured Gurka and the Everust OUV (checked in shell.test.ts). service: true marks them;
+// the garage lists a ride for each.
 DESIGNS.push(
-  like('harryer', { id: 'rav-police', name: 'Doyoda Rav Patrol', group: 'suv', power: 'hybrid', service: true, tints: [0xffffff] }, { L: 4.6, W: 1.855, H: 1.685, wb: 2.69, fo: 1.0, r: 0.36 }),
-  like('kamry', { id: 'kruze-police', name: 'Honta Kruze Patrol', group: 'saloon', power: 'petrol', service: true, tints: [0xffffff] }, { L: 4.6, W: 1.8, H: 1.48, wb: 2.69, fo: 0.98, r: 0.335 }),
-  like('vyos', { id: 'imprezza-police', name: 'Mitsubashi Imprezza Patrol', group: 'saloon', power: 'petrol', service: true, tints: [0xffffff] }, { L: 4.46, W: 1.74, H: 1.45, wb: 2.52, fo: 0.88, r: 0.32 }),
-  like('harryer', { id: 'tukson-police', name: 'Hyunday Tukson Patrol', group: 'suv', power: 'diesel', service: true, tints: [0xffffff] }, { L: 4.47, W: 1.86, H: 1.65, wb: 2.67, fo: 1.0, r: 0.355 }),
-  like('vellfyre', { id: 'pajyro-police', name: 'Mitsubashi Pajyro Patrol', group: 'suv', power: 'diesel', service: true, tints: [0xffffff] }, { L: 4.9, W: 1.87, H: 1.88, wb: 2.8, fo: 0.95, r: 0.385 }),
-  like('vellfyre', { id: 'kruzer-police', name: 'Doyoda Kruzer Patrol', group: 'suv', power: 'diesel', service: true, tints: [0xffffff] }, { L: 4.95, W: 1.98, H: 1.85, wb: 2.85, fo: 0.95, r: 0.39 }),
-  like('hylux', { id: 'hylux-police', name: 'Doyoda Hylux Patrol', group: 'van', power: 'diesel', service: true, tints: [0xffffff] }, { L: 5.26, W: 1.765, H: 1.795, wb: 3.085, fo: 0.96, r: 0.375 }),
-  like('sprynter', { id: 'sprynter-police', name: 'Merzedes-Bens Sprynter Patrol', group: 'van', power: 'diesel', service: true, tints: [0xffffff] }, { L: 6.0, W: 2.0, H: 2.6, wb: 3.8, fo: 0.95, r: 0.365 }),
-  like('sprynter', { id: 'gurka-police', name: 'MAAN Gurka Patrol', group: 'van', power: 'diesel', service: true, tints: [0xffffff] }, { L: 6.2, W: 2.5, H: 2.55, wb: 3.72, fo: 0.95, r: 0.52 }),
-  like('vellfyre', { id: 'everust-ouv', name: 'Fourd Everust OUV', group: 'suv', power: 'diesel', service: true, tints: [0xffffff] }, { L: 4.9, W: 1.9, H: 1.85, wb: 2.85, fo: 0.95, r: 0.39 }),
+  like('harryer', { id: 'rav-police', name: 'Doyoda Rav Patrol', group: 'suv', power: 'hybrid', weight: 0.1, service: true, tints: [0xffffff] }, { L: 4.6, W: 1.855, H: 1.685, wb: 2.69, fo: 1.0, r: 0.36 }),
+  like('kamry', { id: 'kruze-police', name: 'Honta Kruze Patrol', group: 'saloon', power: 'petrol', weight: 0.11, service: true, tints: [0xffffff] }, { L: 4.6, W: 1.8, H: 1.48, wb: 2.69, fo: 0.98, r: 0.335 }),
+  like('vyos', { id: 'imprezza-police', name: 'Mitsubashi Imprezza Patrol', group: 'saloon', power: 'petrol', weight: 0.11, service: true, tints: [0xffffff] }, { L: 4.46, W: 1.74, H: 1.45, wb: 2.52, fo: 0.88, r: 0.32 }),
+  like('harryer', { id: 'tukson-police', name: 'Hyunday Tukson Patrol', group: 'suv', power: 'diesel', weight: 0.1, service: true, tints: [0xffffff] }, { L: 4.47, W: 1.86, H: 1.65, wb: 2.67, fo: 1.0, r: 0.355 }),
+  like('vellfyre', { id: 'pajyro-police', name: 'Mitsubashi Pajyro Patrol', group: 'suv', power: 'diesel', weight: 0.1, service: true, tints: [0xffffff] }, { L: 4.9, W: 1.87, H: 1.88, wb: 2.8, fo: 0.95, r: 0.385 }),
+  like('vellfyre', { id: 'kruzer-police', name: 'Doyoda Kruzer Patrol', group: 'suv', power: 'diesel', weight: 0.1, service: true, tints: [0xffffff] }, { L: 4.95, W: 1.98, H: 1.85, wb: 2.85, fo: 0.95, r: 0.39 }),
+  like('hylux', { id: 'hylux-police', name: 'Doyoda Hylux Patrol', group: 'van', power: 'diesel', weight: 0.045, service: true, tints: [0xffffff] }, { L: 5.26, W: 1.765, H: 1.795, wb: 3.085, fo: 0.96, r: 0.375 }),
+  like('sprynter', { id: 'sprynter-police', name: 'Merzedes-Bens Sprynter Patrol', group: 'van', power: 'diesel', weight: 0.045, service: true, tints: [0xffffff] }, { L: 6.0, W: 2.0, H: 2.6, wb: 3.8, fo: 0.95, r: 0.365 }),
+  like('sprynter', { id: 'gurka-police', name: 'MAAN Gurka Patrol', group: 'van', power: 'diesel', weight: 0.023, service: true, tints: [0xffffff] }, { L: 6.2, W: 2.5, H: 2.55, wb: 3.72, fo: 0.95, r: 0.52 }),
+  like('vellfyre', { id: 'everust-ouv', name: 'Fourd Everust OUV', group: 'suv', power: 'diesel', weight: 0.04, service: true, tints: [0xffffff] }, { L: 4.9, W: 1.9, H: 1.85, wb: 2.85, fo: 0.95, r: 0.39 }),
 );
 // The lorries, motorcycles and buses with Blender bodies of their own (FRAMES in vehicle/shell.ts). What is drawn from these lines is only the stand-in until that has loaded.
 const SCDF = 0xb3161c, OLIVE = 0x4b5236;
@@ -552,8 +552,8 @@ export function size(d: Design): { length: number; width: number; height: number
   if (b.type === 'lorry') return { length: b.L, width: Math.max(b.W, b.cab.W), height: Math.max(b.cab.H + (b.cab.pod ?? 0), b.load === 'fifth' ? 0 : b.load === 'container' ? b.r + 0.62 + 2.59 : b.load === 'mixer' ? b.r + 3.0 : b.load === 'crane' ? b.r + 2.34 : b.load === 'fire' ? b.r + 2.76 : b.load === 'tanker' ? b.r + 2.62 : b.load === 'bucket' ? b.r + 2.5 : b.r + 0.5 + b.loadH) };
   return { length: b.L, width: b.W, height: b.H + (b.type === 'bus' && b.pod ? b.pod[2] : 0) };
 }
-/** One design picked by weight from its group, never a service vehicle; `r` is between 0 and 1. */
+/** One design picked by weight from its group; a design with no weight (the garage-only rides) is never picked. `r` is between 0 and 1. */
 export function pick(group: Group, r: number): Design {
-  const list = DESIGNS.filter(d => d.group === group && !d.service), total = list.reduce((a, d) => a + d.weight, 0); let at = r * total;
+  const list = DESIGNS.filter(d => d.group === group && d.weight > 0), total = list.reduce((a, d) => a + d.weight, 0); let at = r * total;
   for (const d of list) { if (at < d.weight) return d; at -= d.weight; } return list[list.length - 1];
 }
