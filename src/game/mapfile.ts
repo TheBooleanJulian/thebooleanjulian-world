@@ -49,6 +49,13 @@ export function packTile(t: Tile): Uint8Array<ArrayBuffer> {
   return o.done();
 }
 export function unpackTile(b: Uint8Array): Tile { const g = unpacking(b); for (;;) { const r = g.next(); if (r.done) return r.value; } }
+/** Just the streets of a square, stopping before its buildings, signals, stops, decks, land and junctions. */
+export function unpackStreets(b: Uint8Array): Street[] {
+  const r = new In(b), run = (scale: number[]) => { const n = r.u(), was = scale.map(() => 0), out: number[][] = []; for (let i = 0; i < n; i++) out.push(scale.map((s, k) => (was[k] += r.i()) / s)); return out; };
+  const streets: Street[] = []; let last = 0;
+  for (let n = r.u(), i = 0; i < n; i++) { last += r.i(); const name = r.word(), f = r.u(); streets.push({ id: last, name, rank: f & 7, link: !!(f & 8), one: !!(f & 16), lit: f >> 5, pts: run([CM, CM, CM, 1, 1, 1]) as Street['pts'] }); }
+  return streets;
+}
 /** The same, a little at a time. */
 export function* unpacking(b: Uint8Array): Generator<void, Tile> {
   const r = new In(b), run = (scale: number[]) => { const n = r.u(), was = scale.map(() => 0), out: number[][] = []; for (let i = 0; i < n; i++) out.push(scale.map((s, k) => (was[k] += r.i()) / s)); return out; }; let last = 0;

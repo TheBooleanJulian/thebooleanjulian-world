@@ -38,7 +38,13 @@ export const RUSH: Record<Time, { cars: number; pace: number; tide: Record<strin
   morning: { cars: 130, pace: 0.86, tide: { 'KPE-S': 1.7, 'KPE-N': 0.7, 'CTE-S': 1.7, 'CTE-N': 0.7, 'AYE-E': 1.5, 'AYE-W': 0.8, 'ECP-W': 1.6, 'ECP-E': 0.8, 'BKE-S': 1.4, 'BKE-N': 0.8 } }, day: { cars: 56, pace: 1, tide: {} },
   sunset: { cars: 140, pace: 0.84, tide: { 'KPE-S': 0.7, 'KPE-N': 1.7, 'CTE-S': 0.7, 'CTE-N': 1.7, 'AYE-E': 0.8, 'AYE-W': 1.5, 'ECP-W': 0.8, 'ECP-E': 1.6, 'BKE-S': 0.8, 'BKE-N': 1.4 } }, night: { cars: 22, pace: 1.06, tide: {} },
 };
-export interface Settings { quality: Preset; steer: number; time: Time; volume: number; traffic: Busy; checks: boolean; full: boolean; /** The player has chosen for or against full screen. Before 0.29.0 it was off on computers unless switched on. */ fullSet?: true; rate: Rate;
+/** Traffic density is set by the time of day, not by a separate setting: morning and evening are the peaks, daytime is off-peak and night is quiet. */
+export interface Density { cars: number; town: number; space: number; pace: number; tide: Record<string, number> }
+export function densityOf(time: Time): Density {
+  const r = RUSH[time];
+  return { cars: r.cars, town: Math.round(62 * (0.55 + r.cars / 200)), space: 32, pace: r.pace, tide: r.tide };
+}
+export interface Settings { quality: Preset; steer: number; time: Time; volume: number; /** Kept for rooms and older saves; traffic density itself follows the time of day. */ traffic: Busy; checks: boolean; /** The car pulls away on its own; the player steers and brakes. */ autoThrottle: boolean; full: boolean; /** The player has chosen for or against full screen. Before 0.29.0 it was off on computers unless switched on. */ fullSet?: true; rate: Rate;
   /** The rear-view mirror at the top of the screen and inside the car. */
   mirror: boolean;
   /** Phones: steer by tilting instead of with the thumb pad. */
@@ -62,7 +68,7 @@ export function oldChoices(): { quality?: Preset; volume?: number } {
   try { const s = JSON.parse(localStorage.getItem(KEY) ?? '{}'); return { quality: PRESETS.includes(s.quality) ? s.quality : undefined, volume: typeof s.volume === 'number' && s.volume >= 0 && s.volume <= 1 ? s.volume : undefined }; } catch { return {}; }
 }
 export function loadSettings(): Settings {
-  const base: Settings = { quality: recommended(), steer: 1, time: 'day', volume: 0.7, traffic: 'normal', checks: true, full: true, rate: 'auto', mirror: true, tilt: false, weather: 'clear', start: '', garage: true, ride: '', racer: '', coats: {} };
+  const base: Settings = { quality: recommended(), steer: 1, time: 'day', volume: 0.7, traffic: 'normal', checks: false, autoThrottle: false, full: true, rate: 'auto', mirror: true, tilt: false, weather: 'clear', start: '', garage: true, ride: '', racer: '', coats: {} };
   try {
     const s = JSON.parse(localStorage.getItem(KEY) ?? '{}');
     if (PRESETS.includes(s.quality)) base.quality = s.quality;
@@ -70,6 +76,7 @@ export function loadSettings(): Settings {
     if (Object.hasOwn(TRAFFIC, s.traffic)) base.traffic = s.traffic;
     if (typeof s.volume === 'number' && s.volume >= 0 && s.volume <= 1) base.volume = s.volume;
     if (typeof s.checks === 'boolean') base.checks = s.checks;
+    if (typeof s.autoThrottle === 'boolean') base.autoThrottle = s.autoThrottle;
     if (typeof s.full === 'boolean' && s.fullSet) { base.full = s.full; base.fullSet = true; } if (s.rate === '60' || s.rate === '30') base.rate = s.rate;
     if (typeof s.tilt === 'boolean') base.tilt = s.tilt;
     base.weather = asWeather(s.weather) ?? base.weather;

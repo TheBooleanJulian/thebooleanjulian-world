@@ -8,6 +8,7 @@ import { clear, drawPier, piers } from '../roads/piers.ts';
 import { GRASS } from '../roads/land.ts';
 import { spotAt } from './junctions.ts';
 import type { Post, Solids } from './solids.ts';
+import type { Knockables, KnockDef } from './knockables.ts';
 import { concreteMaterial } from '../roads/material.ts';
 import { BusStops, paving, solidsOf } from './busstops.ts';
 
@@ -30,25 +31,39 @@ export class Furniture implements Listener {
   readonly group = new THREE.Group(); readonly stops = new BusStops(); clock = 0; private live = new Map<string, Live>(); private wait: Square[] = []; private todo: (() => void)[] = []; private island: Island;
   private mats = { dark: matt({ color: 0x1d2126 }), lamp: new THREE.MeshBasicMaterial({ color: 0xffffff, toneMapped: false }), solid: concreteMaterial(), beacon: matt({ vertexColors: true }), globe: new THREE.MeshBasicMaterial({ color: new THREE.Color(1.5, 0.75, 0.05) }) }; private shapes = { pole: pole(), mast: mast(), lens: new THREE.CircleGeometry(0.13, 14), beacon: beacon(), globe: new THREE.SphereGeometry(0.17, 12, 8).translate(0, 2.75, 0) };
   /** Where posts, shelters and bridges are listed, so that cars hit them. */ solids: Solids | null = null;
+  /** Traffic lights and crossing beacons that can be knocked down. */
+  knockables: Knockables | null = null;
   /** Where nothing may stand, within `margin` metres, such as a game's own building on the map (Straits Run's garage). Each game sets this. */
   blocked: (x: number, z: number, margin: number) => boolean = () => false;
   constructor(island: Island) { this.island = island; this.group.add(this.stops.group); }
   add(s: Square) { this.wait.push(s); }
-  drop(s: Square) { this.stops.drop(s.key); this.wait = this.wait.filter(o => o !== s); const l = this.live.get(s.key); if (!l) return; this.group.remove(l.group); l.group.traverse(o => { if (o instanceof THREE.InstancedMesh) o.dispose(); else if (o instanceof THREE.Mesh) o.geometry.dispose(); }); this.live.delete(s.key); this.solids?.drop(l); }
+  drop(s: Square) { this.stops.drop(s.key); this.wait = this.wait.filter(o => o !== s); const l = this.live.get(s.key); if (!l) return; this.group.remove(l.group); this.knockables?.drop(l); l.group.traverse(o => { if (o instanceof THREE.InstancedMesh) o.dispose(); else if (o instanceof THREE.Mesh) o.geometry.dispose(); }); this.live.delete(s.key); this.solids?.drop(l); }
   private build(s: Square) {
     const g = new THREE.Group(), land = this.island.ground, up = new THREE.Vector3(0, 1, 0), q = new THREE.Quaternion(), one = new THREE.Vector3(1, 1, 1), inst = (geo: THREE.BufferGeometry, mat: THREE.Material, ms: THREE.Matrix4[], shadow = true) => { if (!ms.length) return null; const m = new THREE.InstancedMesh(geo, mat, ms.length); ms.forEach((x, i) => m.setMatrixAt(i, x)); m.castShadow = shadow; m.computeBoundingSphere(); g.add(m); return m; };
     const place = (x: number, y: number, z: number, yaw: number) => new THREE.Matrix4().compose(new THREE.Vector3(x - s.x, y, z - s.z), q.setFromAxisAngle(up, yaw), one), poles: THREE.Matrix4[] = [], arms: THREE.Matrix4[] = [], lenses: THREE.Matrix4[] = [], heads: Live['heads'] = [];
-    for (const l of s.tile.signals) { const floor = this.floor(l.x, l.z), m = place(l.x, floor, l.z, l.yaw + Math.PI); (l.arm ? arms : poles).push(m); if (l.arm) { heads.push({ group: l.group, axis: l.axis, was: -1 }); for (let k = 0; k < 3; k++) lenses.push(m.clone().multiply(new THREE.Matrix4().makeTranslation(ARM, 5.87 - k * 0.32, 0.185))); } heads.push({ group: l.group, axis: l.axis, was: -1 }); for (let k = 0; k < 3; k++) lenses.push(m.clone().multiply(new THREE.Matrix4().makeTranslation(0, 3.27 - k * 0.32, 0.185))); }
-    inst(this.shapes.pole, this.mats.dark, poles); inst(this.shapes.mast, this.mats.dark, arms); const lamps = inst(this.shapes.lens, this.mats.lamp, lenses, false); if (lamps) for (let i = 0; i < lenses.length; i++) lamps.setColorAt(i, OFF);
+    interface Sig { arm: boolean; index: number; lensStart: number; lensCount: number; x: number; y: number; z: number; key: string; post: Post }
+    const sigs: Sig[] = [];
+    for (const l of s.tile.signals) { const floor = this.floor(l.x, l.z), m = place(l.x, floor, l.z, l.yaw + Math.PI), arm = !!l.arm, arr = arm ? arms : poles, index = arr.length; arr.push(m); const lensStart = lenses.length; if (arm) { heads.push({ group: l.group, axis: l.axis, was: -1 }); for (let k = 0; k < 3; k++) lenses.push(m.clone().multiply(new THREE.Matrix4().makeTranslation(ARM, 5.87 - k * 0.32, 0.185))); } heads.push({ group: l.group, axis: l.axis, was: -1 }); for (let k = 0; k < 3; k++) lenses.push(m.clone().multiply(new THREE.Matrix4().makeTranslation(0, 3.27 - k * 0.32, 0.185))); const x = m.elements[12] + s.x, y = m.elements[13], z = m.elements[14] + s.z, key = `signal:${Math.round(x * 10)}:${Math.round(z * 10)}`; sigs.push({ arm, index, lensStart, lensCount: arm ? 6 : 3, x, y, z, key, post: { x, y: y - 0.3, z, r: arm ? 0.16 : 0.13, tall: arm ? 6.5 : 3.8, key } }); }
+    const poleMesh = inst(this.shapes.pole, this.mats.dark, poles), armMesh = inst(this.shapes.mast, this.mats.dark, arms), lamps = inst(this.shapes.lens, this.mats.lamp, lenses, false); if (lamps) for (let i = 0; i < lenses.length; i++) lamps.setColorAt(i, OFF);
     const stops = s.tile.stops.flatMap(o => o.at ? [o.at] : []); this.stops.add(s.key, s.tile.stops);
     // Zebra crossings: a black and white post with an amber globe on each side.
     const beacons = s.strips.flatMap(st => (st.street!.cross ?? []).filter(c => c.zebra).flatMap(c => [-1, 1].flatMap(u => { const p = spotAt(st, c.s + 2.6 * u), h = (p.half + 0.55) * u, x = p.x - p.tz * h, z = p.z + p.tx * h; return this.island.all.at(x, z, 0.1).some(o => Math.abs(o.strip.up[o.i] - p.up) < 2) ? [] : [place(x, p.up + land.at(x, z) + 0.1, z, 0)]; })));
-    inst(this.shapes.beacon, this.mats.beacon, beacons); inst(this.shapes.globe, this.mats.globe, beacons, false);
-    const upright = (ms: THREE.Matrix4[], r: number, tall: number): Post[] => ms.map(({ elements: e }) => ({ x: e[12] + s.x, y: e[13] - 0.3, z: e[14] + s.z, r, tall: tall + 0.3 })), hard: Post[] = [...upright(poles, 0.13, 3.5), ...upright(arms, 0.16, 6.2), ...upright(beacons, 0.08, 2.9), ...stops.flatMap(solidsOf)];
+    const beaconMesh = inst(this.shapes.beacon, this.mats.beacon, beacons), globeMesh = inst(this.shapes.globe, this.mats.globe, beacons, false);
+    const beaconPosts: Post[] = beacons.map(({ elements: e }, i) => { const x = e[12] + s.x, y = e[13], z = e[14] + s.z; return { x, y: y - 0.3, z, r: 0.08, tall: 3.2, key: `beacon:${Math.round(x * 10)}:${Math.round(z * 10)}:${i}` }; }), hard: Post[] = [...sigs.map(o => o.post), ...beaconPosts, ...stops.flatMap(solidsOf)];
+    const defs: KnockDef[] = [];
+    if (this.knockables) {
+      const toLocal = new THREE.Matrix4().makeTranslation(-s.x, 0, -s.z), fromLocal = new THREE.Matrix4().makeTranslation(s.x, 0, s.z), local = new THREE.Matrix4(), m = new THREE.Matrix4();
+      for (const o of sigs) {
+        const targets = [{ mesh: (o.arm ? armMesh : poleMesh)!, index: o.index, base: o.arm ? arms[o.index] : poles[o.index] }];
+        if (lamps) for (let j = 0; j < o.lensCount; j++) targets.push({ mesh: lamps, index: o.lensStart + j, base: lenses[o.lensStart + j] });
+        defs.push({ id: o.key, kind: 'signal', x: o.x, y: o.y, z: o.z, height: o.arm ? 6.2 : 3.5, radius: o.arm ? 0.16 : 0.13, posts: [o.post], apply: motion => { local.copy(toLocal).multiply(motion).multiply(fromLocal); for (const t of targets) { m.multiplyMatrices(local, t.base); t.mesh.setMatrixAt(t.index, m); t.mesh.instanceMatrix.needsUpdate = true; } } });
+      }
+      if (beaconMesh && globeMesh) beacons.forEach((base, index) => { const post = beaconPosts[index], targets = [{ mesh: beaconMesh, index, base }, { mesh: globeMesh, index, base }], e = base.elements; defs.push({ id: post.key!, kind: 'beacon', x: e[12] + s.x, y: e[13], z: e[14] + s.z, height: 2.75, radius: 0.08, posts: [post], apply: motion => { local.copy(toLocal).multiply(motion).multiply(fromLocal); for (const t of targets) { m.multiplyMatrices(local, t.base); t.mesh.setMatrixAt(t.index, m); t.mesh.instanceMatrix.needsUpdate = true; } } }); });
+    }
     // Bridges in blocks of 400 m, so only those nearby are drawn.
     const near = new Map<string, Deck[]>(), decks: Live['decks'] = [], live: Live = { group: g, lamps, heads, decks, x: s.x + 1000, z: s.z + 1000 }; for (const d of s.tile.decks) { const [x, z] = d.pts[d.pts.length >> 1], k = `${Math.floor(x / 400)},${Math.floor(z / 400)}`, l = near.get(k); if (l) l.push(d); else near.set(k, [d]); }
     this.todo.push(...[...near].map(([k, list]) => () => { if (!this.live.has(s.key)) return; const geo = this.decks(list, s.x, s.z); if (!geo) return; geo.computeBoundingSphere(); const ball = geo.boundingSphere!; this.solids?.add(live, { x: s.x + ball.center.x, z: s.z + ball.center.z, ox: s.x, oz: s.z, reach: ball.radius, v: geo.attributes.position.array as Float32Array, i: new Uint32Array(geo.index!.array) }); const m = new THREE.Mesh(geo, this.mats.solid), [a, b] = k.split(',').map(Number); m.castShadow = m.receiveShadow = true; g.add(m); decks.push({ m, x: (a + 0.5) * 400, z: (b + 0.5) * 400 }); }));
-    g.position.set(s.x, 0, s.z); this.group.add(g); this.live.set(s.key, live); this.solids?.set(live, hard, stops.map(paving));
+    g.position.set(s.x, 0, s.z); this.group.add(g); this.live.set(s.key, live); this.solids?.set(live, hard, stops.map(paving)); this.knockables?.register(live, defs);
   }
   private floor(x: number, z: number) { const near = this.island.all.at(x, z, 2.5).filter(h => h.strip.street)[0]; return near ? near.y + 0.1 : this.island.ground.at(x, z) + GRASS; }
   /** Footbridges with railings, a roof and stairs at both ends; viaducts with parapets. Both on pillars that keep off the road. */
