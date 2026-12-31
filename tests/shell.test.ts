@@ -4,7 +4,8 @@ import { readFileSync } from 'node:fs';
 (globalThis as any).document ??= { createElement: () => ({ width: 0, height: 0, getContext: () => new Proxy({}, { get: () => () => {}, set: () => true }) }) };
 const THREE = await import('three'); const { CarModel } = await import('../src/vehicle/model.ts');
 import { PANEL_OFF, WHEEL_OFF } from '../src/vehicle/damage.ts';
-import { BODIES, FRAMES, SHELLS } from '../src/vehicle/shell.ts';
+import { beaconsOf, lights } from '../src/vehicle/beacons.ts';
+import { BODIES, FRAMES, painted, SHELLS } from '../src/vehicle/shell.ts';
 import { signShape } from '../src/vehicle/sign.ts';
 import { TUNER } from '../src/vehicle/spec.ts';
 import { DESIGNS, pick, size, TAXI_MODELS, taxiPaint } from '../src/traffic/designs.ts';
@@ -53,7 +54,7 @@ test('the Kross body fits its own size, with its mirrors at its own windows and 
 
 for (const id of Object.keys(SHELLS)) test(`the ${id} body is the size of its design, lights up, loses its panels and mends`, () => {
   const { L, W, H, wb, r } = DESIGNS.find(d => d.id === id)!.body as { L: number; W: number; H: number; wb: number; r: number }, spec = { ...TUNER, wheelbase: wb, wheelRadius: r, body: { width: W, height: H, length: L } }, car = new CarModel(spec), up = spec.cgHeight; car.wear(shell(id), SHELLS[id]);
-  const b = span(car), long = b.max.z - b.min.z, shut = seen(car); assert.ok(Math.abs(long - L) < 0.08, `${long} m long, not ${L}`); assert.ok(b.max.y + up > H - 0.03 && b.max.y + up < H + 0.1, `${b.max.y + up} m tall, not ${H}`); assert.ok(b.min.y + up > 0.02);
+  const b = span(car), long = b.max.z - b.min.z, shut = seen(car); assert.ok(Math.abs(long - L) < 0.08, `${long} m long, not ${L}`); const kit = SHELLS[id].painted ? 0.2 : 0.1; /* a light bar or a roof rack stands above the design's own height */ assert.ok(b.max.y + up > H - 0.03 && b.max.y + up < H + kit, `${b.max.y + up} m tall, not ${H}`); assert.ok(b.min.y + up > 0.02);
   const red = new Set<unknown>(); car.group.traverse(o => { const m = (o as any).material; if (m?.name === 'Taillights') red.add(m); }); assert.equal(red.size, 0, 'every tail lamp shares the one the brakes light');
   for (const [k, m] of car.mirrors.entries()) assert.ok(Math.sign(m.at.x) === (k ? 1 : -1) && m.at.y + up > 0.85 && m.at.y + up < H - 0.2, `mirror at ${m.at.toArray()}`);
   for (const k of [0, 1] as const) { assert.ok(car.knockLid(k, WHEEL_OFF)); assert.ok(car.shed(k)!.size.x > 1.4); }
@@ -105,6 +106,34 @@ test('a lorry, bus or motorcycle whose body never arrives, or arrives broken, ke
   try { const fleet = new Fleet(4); await fleet.wearAll(async id => { if (id === 'k9') throw new Error('offline'); if (id === 'cpl60') return new THREE.Group(); return shell(id); }, async () => signShape(shell('taxi_sign')));
     const paint = (id: string) => fleet.paintOf(stand(id)).getHex(); for (const id of kinds) { fleet.update([stand(id)], 0); assert.ok(fleet.group.children.some(o => o.visible && (o as { count?: number }).count === 1), id); }
     assert.equal(paint('b12'), 0xffffff, 'the livery is in the picture'); assert.notEqual(paint('k9'), 0xffffff, 'the drawn bus is still green'); assert.notEqual(paint('cpl60'), 0xffffff); } finally { console.warn = warn; }
+});
+
+test('a chosen colour is never laid over a vehicle that comes ready painted, on the road or as the car being driven', async () => {
+  const at = (id: string, paint: number) => ({ id: 1, kind: { id: 'suv' }, model: DESIGNS.find(d => d.id === id)!, tint: 0.3, paint }) as never, fleet = new Fleet(4), warn = console.warn; console.warn = () => {};
+  try { await fleet.wearAll(async id => shell(id), async () => signShape(shell('taxi_sign'))); } finally { console.warn = warn; }
+  for (const d of DESIGNS) { if (d.service || FRAMES[d.id] || d.id === 'ambul') { assert.ok(painted(d.id), d.id); assert.equal(fleet.paintOf(at(d.id, 0x5a2f94)).getHex(), 0xffffff, d.id); } }
+  assert.ok(!painted('kross') && !painted('zitaro')); assert.equal(fleet.paintOf(at('kross', 0x5a2f94)).getHex(), 0x5a2f94, 'any other car takes it');
+  const coat = (id: string) => { const car = new CarModel(TUNER); car.paint(0x5a2f94, 2); car.wear(shell(id), SHELLS[id]); car.paint(0xb3141c, 0); const seen = new Set<number>(); car.group.traverse(o => { const m = (o as InstanceType<typeof THREE.Mesh>).material as { color?: InstanceType<typeof THREE.Color> } | undefined; if (m?.color) seen.add(m.color.getHex()); }); return seen; };
+  assert.ok(!coat('rav-police').has(0xb3141c)); assert.ok(coat('kross').has(0xb3141c));
+});
+
+test('the lamps on the roof of a police car or a fire engine flash with the hazard lights, left and right in turn', () => {
+  const flashing = (fleet: InstanceType<typeof Fleet>, d: (typeof DESIGNS)[number], hazard: boolean, lit: boolean) => { fleet.update([{ id: 1, kind: { id: 'lorry', slow: true }, model: d, tint: 0.3, x: 0, y: 0, z: 0, yaw: 0, pitch: 0, roll: 0, vx: 0, vz: 0, speed: 0, accel: 0, length: 9, width: 2.5, signal: 0, hazard, lit } as never], 0, { x: 0, y: 2, z: -20 }); return (fleet as unknown as { alarm: { count: number } }).alarm.count; };
+  for (const [id, count] of [['pump-ladder', 3], ['fireeng', 3], ['cpl60', 2], ['redrhyno', 2], ['r1250-police', 3], ['f800-police', 3], ['redscorpyon', 3], ['rav-police', 2], ['k9', 0], ['kross', 0]] as const) {
+    const d = DESIGNS.find(d => d.id === id)!, fleet = new Fleet(2), s = shell(id); s.updateWorldMatrix(true, true); const list = beaconsOf(s.getObjectByName('Body')!.parent!, new THREE.Matrix4()); assert.equal(list.length, count, id); fleet.wear(d, shell(id));
+    assert.equal(flashing(fleet, d, false, true), 0, 'dark without the hazard lights'); const a = flashing(fleet, d, true, true), b = flashing(fleet, d, true, false); assert.equal(a + b, count, id); if (count) assert.ok(a > 0 && b > 0, `${id}: ${a} and ${b}`); for (const q of list) assert.notEqual(lights(q, true), lights(q, false)); }
+});
+
+test('a police car being driven has what it wears on its roof, and those lamps flash too', () => {
+  const car = new CarModel(TUNER); car.wear(shell('rav-police'), SHELLS['rav-police']); const top = () => span(car).max.y + TUNER.cgHeight; assert.ok(top() > 1.7, `${top()} m to the top of the light bar`);
+  const glows = () => { let n = 0; car.group.traverseVisible(o => { if ((o as { isSprite?: boolean }).isSprite) n++; }); return n; }, step = (alarm?: boolean) => car.update([0, 1, 2, 3].map(() => ({ x: 0, y: 0, z: 0 })), [0, 0, 0, 0], 0, 0, false, 0, { left: false, right: false, reverse: false, alarm });
+  step(); assert.equal(glows(), 0); step(true); assert.equal(glows(), 2, 'one lamp, seen from ahead and behind'); step(false); assert.equal(glows(), 2);
+});
+
+test('a body someone is looking at is fetched next, and one that cannot be had is no longer waited for', async () => {
+  const fleet = new Fleet(2), asked: string[] = [], d = (id: string) => DESIGNS.find(d => d.id === id)!, warn = console.warn; console.warn = () => {}; assert.ok(fleet.coming(d('hyace300')) && !fleet.coming(d('zitaro')));
+  try { await fleet.wearAll(async id => { asked.push(id); if (asked.length === 1) { fleet.hurry(d('cpl60')); fleet.hurry(d('hyace300')); } if (id === 'hyace') throw new Error('offline'); return shell(id); }, async () => signShape(shell('taxi_sign'))); } finally { console.warn = warn; }
+  assert.deepEqual(asked.slice(1, 3), ['hyace300', 'cpl60']); assert.equal(new Set(asked).size, asked.length); assert.equal(asked.length, Object.keys(BODIES).filter(id => DESIGNS.some(d => d.id === id)).length); assert.ok(!fleet.coming(d('hyace300')) && !fleet.coming(d('hyace')));
 });
 
 test('the rare electric buses are met as often as their weight says, and carry public services', () => {

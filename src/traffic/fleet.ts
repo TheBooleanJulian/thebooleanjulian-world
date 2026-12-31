@@ -10,7 +10,8 @@ import { OFF, SIGNS } from './services.ts';
 import { NUMBER } from './buses.ts';
 import { pool } from '../core/glow.ts';
 import { RICH, snowy } from '../core/surface.ts';
-import { BODIES, FRAMES, loadShell, SHELLS } from '../vehicle/shell.ts';
+import { lights, type Beacon } from '../vehicle/beacons.ts';
+import { BODIES, FRAMES, loadShell, painted, SHELLS } from '../vehicle/shell.ts';
 import { shellShape } from './shells.ts';
 import { loadSign, taxiWord, type SignShape } from '../vehicle/sign.ts';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
@@ -127,14 +128,14 @@ interface Kit { /** Its own materials, on a Blender body. */ own?: THREE.Materia
  * vehicles nearest the camera are drawn from a detailed version of their model, with wrapped lamps, grilles, plates and spoked wheels. */
 export class Fleet {
   readonly group = new THREE.Group(); private board = new SignBoard();
-  private sets = new Map<Design, { far: Kit; near: Kit | null; /** Drawn from its Blender body, which is light enough for near and far alike. */ worn?: boolean; roof?: [number, number]; room: number; tints: THREE.Color[] }>();
+  private sets = new Map<Design, { far: Kit; near: Kit | null; /** Drawn from its Blender body, which is light enough for near and far alike. */ worn?: boolean; roof?: [number, number]; beacons?: Beacon[]; room: number; tints: THREE.Color[] }>();
   /** Detailed versions are built the first time a model comes close, one per frame, so the game starts no slower and memory goes only to models that are seen. */
   private wanted = new Set<Design>(); private kit!: (s: Shape, room: number, map?: THREE.Texture | null) => Kit;
   /** How many of the nearest vehicles get the detailed version (0 turns it off), and how close they must be. */
   close = 12; private reach = 60;
   /** The glare of headlamps on high beam, as a driver flashes them: a bright disc at each lamp, turned to face the camera. */
   private glare: THREE.InstancedMesh;
-  private shade: THREE.InstancedMesh; private beam: THREE.InstancedMesh; private blink: THREE.InstancedMesh; /** The coloured light under each race rival. */ private neon: THREE.InstancedMesh; private headMat = new THREE.MeshBasicMaterial({ color: 0xffffff }); private dark = 0;
+  private shade: THREE.InstancedMesh; private beam: THREE.InstancedMesh; private blink: THREE.InstancedMesh; /** The glow of the roof lamps on police cars, fire engines and ambulances. */ private alarm: THREE.InstancedMesh; /** The coloured light under each race rival. */ private neon: THREE.InstancedMesh; private headMat = new THREE.MeshBasicMaterial({ color: 0xffffff }); private dark = 0;
   /** Semi-trailers by container size, and the taxis' roof signs. */
   private trailers = new Map<20 | 40, { meshes: THREE.InstancedMesh[]; paint: THREE.InstancedMesh; tail: THREE.InstancedMesh }>(); private signs: THREE.InstancedMesh; private signBox: THREE.InstancedMesh;
 
@@ -161,6 +162,7 @@ export class Fleet {
     const flat = new THREE.PlaneGeometry(1, 1).rotateX(-Math.PI / 2), ground = { transparent: true, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -2 };
     this.shade = inst(flat, new THREE.MeshBasicMaterial({ ...ground, color: 0x000000, map: pool('rgba(0,0,0,.75)', 'rgba(0,0,0,0)') }), false, most * 2); this.beam = inst(flat, new THREE.MeshBasicMaterial({ ...ground, map: pool('rgba(255,235,200,.32)', 'rgba(255,235,200,0)'), blending: THREE.AdditiveBlending, fog: false }), false, most * 2);
     this.blink = inst(new THREE.CircleGeometry(0.5, 16), new THREE.MeshBasicMaterial({ map: pool('rgba(255,190,80,1)', 'rgba(255,120,0,0)'), color: new THREE.Color(2.4, 1.5, 0.7), transparent: true, depthWrite: false, blending: THREE.AdditiveBlending, fog: false }), false, most * 4); this.blink.renderOrder = 3;
+    this.alarm = inst(new THREE.CircleGeometry(0.5, 16), new THREE.MeshBasicMaterial({ map: pool('rgba(255,255,255,1)', 'rgba(255,255,255,0)'), transparent: true, depthWrite: false, blending: THREE.AdditiveBlending, fog: false, toneMapped: false }), false, most); this.alarm.setColorAt(0, new THREE.Color()); this.alarm.renderOrder = 3;
     this.glare = inst(new THREE.CircleGeometry(0.5, 20), new THREE.MeshBasicMaterial({ map: pool('rgba(255,255,250,1)', 'rgba(255,250,235,0)'), color: new THREE.Color(2.2, 2.2, 2.1), transparent: true, depthWrite: false, blending: THREE.AdditiveBlending, fog: false, toneMapped: false }), false, most); this.glare.renderOrder = 3;
     this.neon = inst(flat, new THREE.MeshBasicMaterial({ ...ground, map: pool('rgba(255,255,255,1)', 'rgba(255,255,255,0)'), blending: THREE.AdditiveBlending, fog: false, toneMapped: false }), false, 12); this.neon.setColorAt(0, new THREE.Color()); this.neon.renderOrder = 2;
     this.shade.renderOrder = this.beam.renderOrder = 1;
@@ -173,8 +175,15 @@ export class Fleet {
   /** Fetches the Blender bodies (../vehicle/shell.ts), the most common on the roads first. Each model changes to its own as it arrives, and keeps the drawn one if it can't be had. */
   async wearAll(load: (id: string) => Promise<THREE.Object3D> = loadShell, sign: () => Promise<SignShape> = loadSign) {
     void sign().then(s => this.wearSign(s)).catch(e => console.warn('Taxis keep their plain sign', e));
-    for (const d of [...this.sets.keys()].filter(d => BODIES[d.id]).sort((a, b) => b.weight - a.weight)) try { this.wear(d, await load(d.id)); } catch (e) { console.warn(`${d.name} keeps its drawn body`, e); }
+    this.queue = [...this.sets.keys()].filter(d => BODIES[d.id]).sort((a, b) => b.weight - a.weight);
+    for (let d = this.queue.shift(); d; d = this.queue.shift()) try { this.wear(d, await load(d.id)); } catch (e) { this.never.add(d); console.warn(`${d.name} keeps its drawn body`, e); }
   }
+  /** The bodies still to be fetched, the next one first, and the models whose body could not be had. */
+  private queue: Design[] = []; private never = new Set<Design>();
+  /** Fetches this model's body next: someone is looking at it. */
+  hurry(d: Design) { const k = this.queue.indexOf(d); if (k > 0) this.queue.unshift(...this.queue.splice(k, 1)); }
+  /** Whether a model is still drawn from its old lines while its Blender body is on the way. */
+  coming(d: Design): boolean { return !!BODIES[d.id] && !this.never.has(d) && !this.sets.get(d)?.worn; }
   /** Puts the sign made in Blender on every taxi: lit at the front only. */
   private seated = false;
   wearSign(s: SignShape) {
@@ -183,16 +192,16 @@ export class Fleet {
   }
   /** Draws every vehicle of a model from its Blender body from now on. */
   wear(d: Design, scene: THREE.Object3D) {
-    const set = this.sets.get(d); if (!set || set.worn) return; const frame = FRAMES[d.id], { shape, map, roof } = shellShape(scene, frame, d.body.type === 'rider' ? d.body : undefined), old = [set.far, set.near], ad = SHELLS[d.id]?.ad; if (ad) shape.ad = advert(...ad);
-    if (frame) set.tints = [new THREE.Color(0xffffff)]; /* its paint is in its picture; the design's own colours are for the drawn body */ set.far = this.kit(shape, set.far.paint.instanceMatrix.count, map); set.near = null; set.worn = true; set.roof = roof; this.wanted.delete(d);
+    const set = this.sets.get(d); if (!set || set.worn) return; const frame = FRAMES[d.id], { shape, map, roof, beacons } = shellShape(scene, frame, d.body.type === 'rider' ? d.body : undefined), old = [set.far, set.near], ad = SHELLS[d.id]?.ad; if (ad) shape.ad = advert(...ad);
+    if (frame) set.tints = [new THREE.Color(0xffffff)]; /* its paint is in its picture; the design's own colours are for the drawn body */ set.far = this.kit(shape, set.far.paint.instanceMatrix.count, map); set.near = null; set.worn = true; set.roof = roof; set.beacons = beacons; this.wanted.delete(d);
     for (const k of old) for (const m of k?.meshes ?? []) { this.group.remove(m); m.geometry.dispose(); m.dispose(); }
   }
-  /** A vehicle's body colour. */
-  paintOf(a: Vehicle, c = new THREE.Color()): THREE.Color { const t = this.sets.get(a.model)?.tints; return a.paint !== undefined ? c.setHex(a.paint) : a.racer ? c.setHex(a.racer.paint) : a.taxi ? c.setHex(a.taxi.paint) : t ? c.copy(t[Math.floor(((a.tint * 9973) % 1) * t.length)]) : c.setHex(0xcccccc); }
+  /** A vehicle's body colour. One that comes ready painted, markings and all, keeps its own whatever was chosen for it. */
+  paintOf(a: Vehicle, c = new THREE.Color()): THREE.Color { const t = this.sets.get(a.model)?.tints; return a.paint !== undefined && !painted(a.model.id) ? c.setHex(a.paint) : a.racer ? c.setHex(a.racer.paint) : a.taxi ? c.setHex(a.taxi.paint) : t ? c.copy(t[Math.floor(((a.tint * 9973) % 1) * t.length)]) : c.setHex(0xcccccc); }
   night(n: number) { this.dark = n; this.headMat.color.setScalar(0.8 + n * 3); }
   /** back: seconds between the last physics step and the picture being drawn. */
   update(cars: Vehicle[], back: number, eye?: { x: number; y?: number; z: number }, clock = 0) {
-    const m = new THREE.Matrix4(), q = new THREE.Quaternion(), e = new THREE.Euler(0, 0, 0, 'YXZ'), v = new THREE.Vector3(), one = new THREE.Vector3(1, 1, 1), s = new THREE.Vector3(), c = new THREE.Color(), on = performance.now() % 760 < 400; let all = 0, lit = 0, blinks = 0, glares = 0; const look = new THREE.Matrix4(), seat = new THREE.Vector3(), to = new THREE.Vector3(eye?.x ?? 0, eye?.y ?? 1.5, eye?.z ?? 0), up = new THREE.Vector3(0, 1, 0);
+    const m = new THREE.Matrix4(), q = new THREE.Quaternion(), e = new THREE.Euler(0, 0, 0, 'YXZ'), v = new THREE.Vector3(), one = new THREE.Vector3(1, 1, 1), s = new THREE.Vector3(), c = new THREE.Color(), on = performance.now() % 760 < 400; let all = 0, lit = 0, blinks = 0, glares = 0, alarms = 0; const look = new THREE.Matrix4(), seat = new THREE.Vector3(), to = new THREE.Vector3(eye?.x ?? 0, eye?.y ?? 1.5, eye?.z ?? 0), up = new THREE.Vector3(0, 1, 0);
     // The nearest few, within reach of the camera, get the detailed version while there is room for them.
     const close = new Set<Vehicle>(); if (eye && this.close > 0) { const d2 = (a: Vehicle) => (a.x - eye.x) ** 2 + (a.z - eye.z) ** 2; for (const a of cars.filter(a => d2(a) < this.reach ** 2).sort((p, q) => d2(p) - d2(q)).slice(0, this.close)) close.add(a); }
     const used = new Map<Kit, number>(), hauled = new Map<20 | 40, number>(), local = new THREE.Matrix4(), q2 = new THREE.Quaternion(); let cabs = 0, neons = 0;
@@ -202,6 +211,8 @@ export class Fleet {
       { const to = a.loose ? 0 : Math.max(-0.016, Math.min(0.011, (a.braking ? Math.min(a.accel, -1.5) : a.accel) * 0.0045)), was = a.nod ?? 0; a.nod = was + (to - was) * (a.kind.slow ? 0.05 : 0.1); }
       e.set(a.pitch + a.nod!, a.yaw, a.roll); q.setFromEuler(e); const x = a.x - a.vx * back, z = a.z - a.vz * back, fx = -Math.sin(a.yaw), fz = -Math.cos(a.yaw);
       const sq = a.squash ?? 1, flat = 1 / Math.sqrt(sq); m.compose(v.set(x, a.y, z), q, sq === 1 ? one : s.set(1 / Math.sqrt(sq), sq, 1 / Math.sqrt(sq))); for (const g of o.meshes) g.setMatrixAt(n, m);
+      // Roof lamps flash with the hazard lights, left and right in turn: a glow at each, drawn a little towards the camera so that the lamp's own case doesn't hide it.
+      if (a.hazard && set.beacons) for (const b of set.beacons) { if (alarms >= this.alarm.instanceMatrix.count || !lights(b, a.lit ?? on)) continue; seat.set(b.x, b.y, b.z).applyMatrix4(m); seat.addScaledVector(v.copy(to).sub(seat).normalize(), 0.3); look.lookAt(to, seat, up); q2.setFromRotationMatrix(look); this.alarm.setMatrixAt(alarms, local.compose(seat, q2, s.setScalar(a.model.group === 'moto' ? 0.4 : 0.62))); this.alarm.setColorAt(alarms++, c.setHex(b.hex).multiplyScalar(2.4)); }
       // The model was picked from the first digits of tint; the paint comes from later ones, so the two do not go together.
       o.paint.setColorAt(n, this.paintOf(a, c)); (o.paint.geometry.attributes.coat as THREE.InstancedBufferAttribute).setX(n, a.finish ?? 0);
       const dn = a.dents; o.dent.setXYZW(n, dn?.front ?? 0, dn?.rear ?? 0, dn?.frontLean ?? 0, dn?.rearLean ?? 0); o.flank.setXYZW(n, dn?.left ?? 0, dn?.leftAt ?? 0, dn?.right ?? 0, dn?.rightAt ?? 0); o.size.setXY(n, a.length / 2, a.width / 2); { const top = dn && (dn.frontOff || dn.rearOff) ? bumperTops(a.model) : null; o.lost.setXY(n, top && dn!.frontOff ? top[0] : 0, top && dn!.rearOff ? top[1] : 0); } const rolled = (a.rolled ?? 0) - a.speed * back; o.spin.setX(n, -(rolled / a.model.body.r) % (16 * Math.PI)); // whole turns of both the wheels and the pedals
@@ -234,6 +245,7 @@ export class Fleet {
     for (const g of [this.signs, this.signBox]) { g.count = cabs; g.visible = cabs > 0; if (cabs) { g.instanceMatrix.needsUpdate = true; if (g.instanceColor) g.instanceColor.needsUpdate = true; } }
     this.neon.count = neons; this.neon.visible = neons > 0; if (neons) { this.neon.instanceMatrix.needsUpdate = true; this.neon.instanceColor!.needsUpdate = true; }
     for (const g of [this.blink, this.shade, this.beam]) g.visible = true;
+    this.alarm.count = alarms; this.alarm.visible = alarms > 0; if (alarms) { this.alarm.instanceMatrix.needsUpdate = true; this.alarm.instanceColor!.needsUpdate = true; }
     this.glare.count = glares; this.glare.visible = glares > 0; if (glares) this.glare.instanceMatrix.needsUpdate = true;
     this.blink.count = blinks; this.blink.instanceMatrix.needsUpdate = true; this.shade.count = all; this.beam.count = lit; this.shade.instanceMatrix.needsUpdate = this.beam.instanceMatrix.needsUpdate = true;
   }
