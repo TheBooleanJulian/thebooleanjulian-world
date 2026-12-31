@@ -63,26 +63,33 @@ export class Input {
 
     const pad = root.querySelector<HTMLElement>('#steer')!, knob = pad.firstElementChild as HTMLElement;
     let finger = -1, startX = 0;
+    const releaseSteer = () => { finger = -1; this.touch.steer = 0; knob.style.translate = '0 0'; };
     const move = (e: PointerEvent) => {
       if (e.pointerId !== finger) return;
       const t = Math.max(-1, Math.min(1, ((e.clientX - startX) / 70) * this.sensitivity));
       this.touch.steer = Math.sign(t) * Math.abs(t) ** 1.4; knob.style.translate = `${t * 70}px 0`;
     };
-    pad.addEventListener('pointerdown', e => { if (finger >= 0) return; finger = e.pointerId; startX = e.clientX; pad.setPointerCapture(e.pointerId); move(e); });
+    pad.addEventListener('pointerdown', e => { if (finger >= 0) return; finger = e.pointerId; startX = e.clientX; try { pad.setPointerCapture(e.pointerId); } catch { /* old browser */ } move(e); });
     pad.addEventListener('pointermove', move);
-    const lift = (e: PointerEvent) => { if (e.pointerId === finger) { finger = -1; this.touch.steer = 0; knob.style.translate = '0 0'; } };
+    const lift = (e: PointerEvent) => { if (e.pointerId === finger) releaseSteer(); };
     for (const n of ['pointerup', 'pointercancel', 'lostpointercapture'] as const) pad.addEventListener(n, lift);
 
+    /** Held buttons track each finger by id, so a second thumb (or lifting one of two) never cancels another hold. */
+    const releases: (() => void)[] = [];
     const hold = (id: string, set: (on: boolean) => void) => {
-      const b = root.querySelector<HTMLElement>(id)!;
-      b.addEventListener('pointerdown', e => { b.setPointerCapture(e.pointerId); b.classList.add('held'); set(true); });
-      for (const n of ['pointerup', 'pointercancel', 'lostpointercapture'] as const) b.addEventListener(n, () => { b.classList.remove('held'); set(false); });
+      const b = root.querySelector<HTMLElement>(id)!, fingers = new Set<number>();
+      const sync = () => { const on = fingers.size > 0; b.classList.toggle('held', on); set(on); };
+      b.addEventListener('pointerdown', e => { e.preventDefault(); fingers.add(e.pointerId); try { b.setPointerCapture(e.pointerId); } catch { /* old browser */ } sync(); });
+      const release = (e: PointerEvent) => { if (fingers.delete(e.pointerId)) sync(); };
+      for (const n of ['pointerup', 'pointercancel', 'lostpointercapture'] as const) b.addEventListener(n, release);
       b.addEventListener('contextmenu', e => e.preventDefault());
+      releases.push(() => { if (fingers.size) { fingers.clear(); sync(); } });
     };
     hold('#gas', on => (this.touch.throttle = on ? 1 : 0));
     hold('#stop', on => (this.touch.brake = on ? 1 : 0));
     hold('#hand', on => (this.touch.handbrake = on));
     hold('#horn', on => (this.touch.horn = on));
+    this.releaseTouch = () => { releaseSteer(); for (const run of releases) run(); };
 
     const view = root.querySelector<HTMLElement>('canvas')!;
     view.addEventListener('pointerdown', e => { this.drag = { id: e.pointerId, x: e.clientX }; view.setPointerCapture(e.pointerId); });
@@ -90,7 +97,8 @@ export class Input {
     for (const n of ['pointerup', 'pointercancel'] as const) view.addEventListener(n, () => (this.drag = null));
   }
 
-  clear() { this.keys.clear(); Object.assign(this.touch, { steer: 0, throttle: 0, brake: 0, handbrake: false, horn: false }); this.drag = null; }
+  private releaseTouch: () => void = () => {};
+  clear() { this.keys.clear(); Object.assign(this.touch, { steer: 0, throttle: 0, brake: 0, handbrake: false, horn: false }); this.releaseTouch(); this.drag = null; }
 
   update(dt: number) {
     const k = this.keys, c = this.controls, on = (a: KeyAction) => (this.actions.codes(a).some(x => k.has(x)) ? 1 : 0);
