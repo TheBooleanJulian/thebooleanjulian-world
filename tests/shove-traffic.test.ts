@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { frameAt } from '../src/roads/strip.ts';
+import { SHOVE } from '../src/traffic/shove.ts';
 import { laneAt, Traffic, type Vehicle } from '../src/traffic/traffic.ts';
 import { TUNER } from '../src/vehicle/spec.ts';
 import { DT, net, place, setup, start } from './helpers.ts';
@@ -53,4 +54,11 @@ test('a boosted hit on a two-wheeler knocks it over and clears it away', () => {
   assert.ok(bike.bangs > 0);
   assert.ok(!bike.t.cars.includes(bike.c), 'a fallen rider is removed after lying at rest');
   bike.world.free();
+});
+
+test('a boosted hit from behind drives a moving car forwards faster than it was going, within the cap', () => {
+  const { firstShove, world } = hitTheCar(true); // 50 m/s into a car doing 20 m/s
+  const v = Math.hypot(firstShove!.vx, firstShove!.vz);
+  assert.ok(v > 22 && v <= SHOVE.maxTotal + 1e-6, `thrown on at ${v.toFixed(1)} m/s`);
+  world.free();
 });

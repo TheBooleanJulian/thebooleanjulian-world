@@ -34,6 +34,8 @@ export interface ShovePose {
   x: number; z: number; yaw: number; pitch: number; roll: number;
   /** Height of the road under it, in metres. */
   ground?: number;
+  /** How fast it was already going (m/s): the blow adds to this. */
+  vx?: number; vz?: number;
 }
 
 export interface ShoveImpulse {
@@ -65,10 +67,16 @@ export interface ShoveState extends ShoveImpulse {
 export const SHOVE = {
   /** A boosted player car is about 1290 kg. */
   playerMass: 1290,
-  /** Caps on how fast traffic can be thrown (m/s) and spun (rad/s). */
+  /** Caps on the speed a blow adds (m/s) and the spin it gives (rad/s). */
   maxSpeed: 14.5, maxHeavySpeed: 6.5, maxBikeSpeed: 11.5,
   maxLift: 4.5, maxBikeLift: 3.2,
   maxSpin: 5,
+  /** Cap on a shoved vehicle's whole speed (m/s): what it was already doing plus the blow, and whatever pushes it on afterwards. */
+  maxTotal: 34,
+  /** Seconds a wreck near the player waits before it is taken away anyway, and how near that is (m). */
+  linger: 10, near: 60,
+  /** Seconds after which a shove is over whatever it is doing. */
+  maxAge: 25,
   gravity: 9.81,
   /** Seconds a shoved vehicle lies at rest before it recovers or is removed. */
   restTime: 2,
@@ -114,9 +122,15 @@ export function shoveImpulse(t: ShoveTarget, h: ShoveHit): ShoveImpulse {
   return { vx, vz, vy, yawRate, pitchRate, rollRate, power, fall };
 }
 
+/** Keeps a shoved vehicle's speed over the road under the cap. */
+export function capSpeed(s: { vx: number; vz: number }): void {
+  const v = Math.hypot(s.vx, s.vz);
+  if (!Number.isFinite(v)) { s.vx = s.vz = 0; } else if (v > SHOVE.maxTotal) { const k = SHOVE.maxTotal / v; s.vx *= k; s.vz *= k; }
+}
+
 /** Starts the state machine from an impulse and where the vehicle was when it was hit. */
 export function beginShove(t: ShoveTarget, hit: ShoveHit, pose: ShovePose): ShoveState {
-  const impulse = shoveImpulse(t, hit);
+  const impulse = shoveImpulse(t, hit); impulse.vx += pose.vx ?? 0; impulse.vz += pose.vz ?? 0; capSpeed(impulse);
   return {
     ...impulse, phase: impulse.vy > 0.4 ? 'tumble' : 'skid',
     x: pose.x, z: pose.z, yaw: pose.yaw, pitch: pose.pitch, roll: pose.roll, lift: 0, ground: pose.ground ?? 0,

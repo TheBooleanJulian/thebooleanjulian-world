@@ -8,7 +8,7 @@ import { spotAt, type Route } from '../roads/route.ts';
 import { frameAt, levelAt, LANE, lanesAt, MARGIN, type Strip, type StripIndex } from '../roads/strip.ts';
 import { type Buses, busFor, OFF } from './services.ts';
 import { DESIGNS, FIFTH, pick as pickModel, size, TAXI_MODELS, taxiPaint, TRAILERS, weighted, type Design } from './designs.ts';
-import { beginShove, eulerQuaternion, groundClearance, SHOVE, shoveUpright, stepShove, type ShoveState } from './shove.ts';
+import { beginShove, capSpeed, eulerQuaternion, groundClearance, SHOVE, shoveUpright, stepShove, type ShoveState } from './shove.ts';
 
 /** speed: how fast this kind likes to go in the left lane, in m/s. Each lane further right adds a little. */
 /** share: how much of the traffic is this kind, from LTA's 2025 vehicle population shaped for an expressway. Each kind has ten models
@@ -501,6 +501,8 @@ export class Traffic {
     // A knock: the body's velocity after the step is not what it was given. Two-wheelers fall over rather than dent.
     for (const c of this.cars) if (c.body && c.pre && !c.shove && !twoWheel(c.kind)) { const v = c.body.linvel(); this.mark(c, v.x - c.pre.x, v.z - c.pre.z, v.x, v.z, this.touching(c)); }
     for (const c of this.cars) { const tr = c.trailer; if (tr?.body && c.from === undefined && !c.shove) { const v = tr.body.linvel(); knock((tr.dents ??= fresh()), v.x - tr.vx, v.z - tr.vz, tr.yaw, TRAILERS[tr.box].L, 9000); } }
+    // One already knocked loose is shoved too if the player now boosts into it.
+    if (this.at.boost) for (const c of this.cars) if (c.body && c.pre && c.loose && !c.shove && !c.racer && c.from === undefined && this.touching(c)) { const v = c.body.linvel(); if (Math.hypot(v.x - c.pre.x, v.z - c.pre.z) > 1) this.startShove(c, v.x, v.z); }
     for (const c of this.cars) if (c.body && !c.loose && c.from === undefined) { const v = c.body.linvel(), w = c.body.angvel(), t = c.trailer?.body, tv = t?.linvel(), hit = !!t && !!tv && (Math.hypot(tv.x - c.trailer!.vx, tv.z - c.trailer!.vz) > 0.25 || Math.abs(t.angvel().y) > 0.15);
       if (hit || Math.hypot(v.x - c.vx, v.z - c.vz) > 0.25 || Math.abs(w.y) > 0.15) {
         c.loose = true; c.still = 0; c.braking = true; c.hazard = false; if (c.taxi) c.taxi.stopAt = null;
@@ -520,7 +522,7 @@ export class Traffic {
     const speed = Math.max(Math.hypot(at.vx - c.vx, at.vz - c.vz), Math.hypot(at.vx, at.vz) * 0.85);
     const dims = size(c.model), heavy = c.kind.id === 'lorry' || c.kind.id === 'bus', bike = twoWheel(c.kind);
     const s = beginShove({ mass: c.kind.mass, length: dims.length, width: dims.width, height: dims.height, twoWheel: bike, heavy },
-      { speed, x: px, z: pz, yaw: c.yaw, side, playerMass: at.mass }, { x: c.x, z: c.z, yaw: c.yaw, pitch: c.pitch, roll: c.roll, ground: c.y });
+      { speed, x: px, z: pz, yaw: c.yaw, side, playerMass: at.mass }, { x: c.x, z: c.z, yaw: c.yaw, pitch: c.pitch, roll: c.roll, ground: c.y, vx: c.pre?.x ?? c.vx, vz: c.pre?.z ?? c.vz });
     c.shove = s; c.vx = s.vx; c.vz = s.vz; c.speed = Math.hypot(s.vx, s.vz);
     // Visible sparks and sound at the contact, even for a glancing boost hit.
     if (this.bangs.length < 12) { const k = d > 0.01 ? Math.min(0.8, (c.length / 2) / d) : 0.5; this.bangs.push({ x: at.x + dx * k, y: c.y + 0.7, z: at.z + dz * k, vx: s.vx, vz: s.vz, hard: clamp(4 + speed * 0.18, 4, 14), own: true }); }
@@ -535,7 +537,10 @@ export class Traffic {
   }
   /** Moves a shoved vehicle one step, tumbling or skidding, and then either puts it back on the road or says to remove it. */
   private shoveSlide(c: Vehicle, dt: number): boolean {
-    const s = c.shove!, dims = size(c.model); stepShove(s, dt);
+    const s = c.shove!, dims = size(c.model), was = c.body?.linvel();
+    // A wall, another vehicle or the player changed its speed in the last physics step: it goes on from there, within the cap.
+    if (was && c.pre && s.phase !== 'rest' && Math.hypot(was.x - c.pre.x, was.z - c.pre.z) > 1) { s.vx = was.x; s.vz = was.z; capSpeed(s); }
+    stepShove(s, dt);
     s.ground = this.groundUnder(s, s.ground);
     c.x = s.x; c.z = s.z; c.yaw = s.yaw; c.pitch = s.pitch; c.roll = s.roll;
     c.y = s.ground + s.lift + groundClearance(s.pitch, s.roll, dims.width, dims.length, dims.height);
@@ -545,17 +550,17 @@ export class Traffic {
     if (b) { b.setTranslation({ x: c.x, y: c.y, z: c.z }, true); b.setRotation(eulerQuaternion(c.pitch, c.yaw, c.roll), true); b.setLinvel({ x: c.vx, y: 0, z: c.vz }, true); b.setAngvel({ x: 0, y: 0, z: 0 }, true); c.pre = { x: c.vx, z: c.vz }; }
     if (c.trailer) { this.haul(c, dt); if (c.trailer.body) this.steerTrailer(c.trailer); }
     if (s.phase === 'rest' && s.rest >= SHOVE.restTime) {
-      c.pitch = 0; c.roll = 0; c.y = s.ground;
       if (shoveUpright(s) && this.recoverLoose(c)) { c.shove = undefined; c.vx = c.vz = 0; return false; }
-      return true;
+      // A wreck is not taken away beside the player, unless it has lain there for long.
+      return s.rest > SHOVE.linger || Math.hypot(c.x - this.at.x, c.z - this.at.z) > SHOVE.near;
     }
-    return false;
+    return s.age > SHOVE.maxAge;
   }
-  /** Puts a vehicle that has come to rest back on its path, if it is upright and pointing along a lane; false if it cannot. */
+  /** Puts a vehicle that has come to rest back on its path, if it is pointing along a lane and there is room; false if it cannot. */
   protected recoverLoose(c: Vehicle): boolean {
     const fx = -Math.sin(c.yaw), fz = -Math.cos(c.yaw);
     const home = this.spots(c.x, c.y, c.z, fx, fz).filter(p => { const f = frameAt(p.strip, p.s); return f.tx * fx + f.tz * fz > 0.93 && Math.abs(p.lat) < f.half - 1.2 && p.strip.s[p.strip.n - 1] - p.s > 20; })[0];
-    if (!home) return false;
+    if (!home || (c.body && !this.room(c, home))) return false;
     this.move(c, home); c.loose = false; c.speed = 0; c.accel = 0; c.vx = c.vz = 0; c.still = 0; c.pitch = 0; c.roll = 0;
     return true;
   }

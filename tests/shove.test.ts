@@ -107,3 +107,11 @@ test('a slower hit imparts less and settles sooner, and a zero step changes noth
   assert.ok(slow.phase === 'rest' && slow.rest >= SHOVE.restTime);
   assert.ok(Math.hypot(slow.x, slow.z) < 25, `stops within a sensible distance (${Math.hypot(slow.x, slow.z).toFixed(1)} m)`);
 });
+
+test('the blow adds to the speed the vehicle already had, and the whole is capped', () => {
+  const still = beginShove(car, hit(), { x: 0, z: 0, yaw: 0, pitch: 0, roll: 0 }), moving = beginShove(car, hit(), { x: 0, z: 0, yaw: 0, pitch: 0, roll: 0, vx: 3, vz: -4 });
+  assert.ok(Math.abs(moving.vx - still.vx - 3) < 1e-9 && Math.abs(moving.vz - still.vz + 4) < 1e-9);
+  const wild = beginShove(car, hit(), { x: 0, z: 0, yaw: 0, pitch: 0, roll: 0, vx: 500, vz: 500 });
+  assert.ok(Math.hypot(wild.vx, wild.vz) <= SHOVE.maxTotal + 1e-9);
+  const bad = beginShove(car, hit(), { x: 0, z: 0, yaw: 0, pitch: 0, roll: 0, vx: NaN }); assert.deepEqual([bad.vx, bad.vz], [0, 0]);
+});
