@@ -8,6 +8,7 @@ import { spotAt, type Route } from '../roads/route.ts';
 import { frameAt, levelAt, LANE, lanesAt, MARGIN, type Strip, type StripIndex } from '../roads/strip.ts';
 import { type Buses, busFor, OFF } from './services.ts';
 import { DESIGNS, FIFTH, pick as pickModel, size, TAXI_MODELS, taxiPaint, TRAILERS, weighted, type Design } from './designs.ts';
+import { beginShove, capSpeed, eulerQuaternion, groundClearance, SHOVE, shoveUpright, stepShove, type ShoveState } from './shove.ts';
 
 /** speed: how fast this kind likes to go in the left lane, in m/s. Each lane further right adds a little. */
 /** share: how much of the traffic is this kind, from LTA's 2025 vehicle population shaped for an expressway. Each kind has ten models
@@ -99,10 +100,16 @@ export interface Vehicle extends Mover {
   net?: number; turn?: number; from?: number; news?: News;
   /** How the driver feels about the player (temper.ts); an outburst waiting to be heard and seen; the high-beam flash under way (started at this clock time); and until when it moves over for a player behind who flashed or honked. */
   mood?: Temper; honk?: Outburst; flash?: { pattern: number[]; at: number }; yieldUntil?: number; struck?: boolean;
+  /** Shoved off its path by a boosted hit: thrown, rolled, skidding and then recovering or being taken away. */
+  shove?: ShoveState;
 }
 /** What the page that runs a vehicle last said: when (the server's clock, ms), where, and how fast. s and lat are used on a road, the rest off it. gap: from there to where it was drawn, eased away. */
 export interface News { w: number; strip: Strip | null; s: number; lat: number; v: number; x: number; y: number; z: number; yaw: number; vx: number; vz: number; rate: number; rise: number; gap: { x: number; y: number; z: number; yaw: number }; fresh: boolean }
-export interface Player { x: number; y: number; z: number; vx: number; vz: number; length: number; width: number }
+export interface Player { x: number; y: number; z: number; vx: number; vz: number; length: number; width: number;
+  /** Whether the player is boosting: a boosted hit shoves traffic (traffic/shove.ts), a normal one does not. */
+  boost?: boolean;
+  /** The player's mass in kg, for how much of a shove a heavier vehicle gives. */
+  mass?: number }
 
 const NEAR = 130, FAR = 850, GAP = 5, TICK = 0.1;
 /** The hardest a car brakes (think() holds it to -8 m/s� at most): a car spawned behind another must be able to stop for it at this rate. */
@@ -383,7 +390,7 @@ export class Traffic {
       this.tempers(p);
     }
     for (let i = this.cars.length - 1; i >= 0; i--) {
-      const c = this.cars[i]; if (c.from !== undefined) { this.glide(c, dt0, p); continue; } if (c.loose) { this.slide(c, dt0); continue; }
+      const c = this.cars[i]; if (c.from !== undefined) { this.glide(c, dt0, p); continue; } if (c.loose) { if (this.slide(c, dt0)) { this.remove(i); continue; } continue; }
       // Beyond the reach of the physics, a vehicle works out its path every fourth step and glides straight in between.
       let dt = dt0; if (this.world && !c.body && !c.racer && dt0 < 0.012) { c.due = (c.due ?? 0) + dt0; if ((this.steps + c.id) % 4 && c.due < 0.05) { c.x += c.vx * dt0; c.z += c.vz * dt0; continue; } dt = c.due; c.x -= c.vx * (dt - dt0); c.z -= c.vz * (dt - dt0); } c.due = 0;
       c.speed = Math.max(0, c.speed + c.accel * dt); const wide = frameAt(c.strip, c.s).half; c.s += c.speed * dt; c.lat += frameAt(c.strip, c.s).half - wide; /* keep station from the median as the road widens */ c.still = c.speed < 0.3 ? c.still + dt : 0;
@@ -477,15 +484,85 @@ export class Traffic {
       this.world!.createCollider(RAPIER.ColliderDesc.roundCuboid(t.W / 2 - 0.1, 1.8, t.L / 2 - 0.1, 0.1).setTranslation(0, 2.2, 0).setMass(t.box === 40 ? 14000 : 9000).setCollisionGroups(GROUP.car).setFriction(0.3).setRestitution(0.1), tr.body); }
     tr.body.setTranslation({ x: tr.x, y: tr.y, z: tr.z }, true); tr.body.setRotation(rot, true); tr.body.setLinvel({ x: tr.vx, y: 0, z: tr.vz }, true); tr.body.setAngvel({ x: 0, y: 0, z: 0 }, true);
   }
+  /** Whether the player's car is against this vehicle just now. */
+  private touching(c: Vehicle): boolean { return Math.hypot(this.at.x - c.x, this.at.z - c.z) < (c.length + this.at.length) / 2 + 2.5; }
+  /** Dents the body from a knock, throws a bang for sparks and sound, and drops a bumper that tears off. */
+  private mark(c: Vehicle, dvx: number, dvz: number, vx: number, vz: number, own: boolean): void {
+    const d = (c.dents ??= fresh()), had = [d.frontOff, d.rearOff];
+    if (!knock(d, dvx, dvz, c.yaw, c.length, trafficMass(c.kind))) return;
+    if (this.bangs.length < 12) this.bangs.push({ x: c.x, y: c.y + 0.5, z: c.z, vx, vz, hard: Math.hypot(dvx, dvz), own });
+    if (c.model.body.type === 'car') { if (d.frontOff && !had[0]) this.shed.push({ car: c, end: -1 }); if (d.rearOff && !had[1]) this.shed.push({ car: c, end: 1 }); }
+    this.shape(c); if (own) c.struck = true;
+  }
   /** After world.step(): anything pushed off its path has been hit. */
   after() {
     // A vehicle another player runs is only knocked out of their hands by this player's own car: then this page runs it.
-    for (const c of this.cars) if (c.from !== undefined && c.body && c.pre) { const v = c.body.linvel(), near = Math.hypot(this.at.x - c.x, this.at.z - c.z) < (c.length + this.at.length) / 2 + 2.5; if (near && Math.hypot(v.x - c.pre.x, v.z - c.pre.z) > 0.6) { c.from = undefined; c.news = undefined; c.turn = (c.turn ?? 0) + 1; c.due = 0; c.seen ??= new Set(); } else c.pre = undefined; }
+    for (const c of this.cars) if (c.from !== undefined && c.body && c.pre) { const v = c.body.linvel(), near = this.touching(c); if (near && Math.hypot(v.x - c.pre.x, v.z - c.pre.z) > 0.6) { c.from = undefined; c.news = undefined; c.turn = (c.turn ?? 0) + 1; c.due = 0; c.seen ??= new Set(); } else c.pre = undefined; }
     // A knock: the body's velocity after the step is not what it was given. Two-wheelers fall over rather than dent.
-    for (const c of this.cars) if (c.body && c.pre && !twoWheel(c.kind)) { const v = c.body.linvel(), d = (c.dents ??= fresh()), had = [d.frontOff, d.rearOff]; if (knock(d, v.x - c.pre.x, v.z - c.pre.z, c.yaw, c.length, trafficMass(c.kind))) { if (this.bangs.length < 12) this.bangs.push({ x: c.x, y: c.y + 0.5, z: c.z, vx: v.x, vz: v.z, hard: Math.hypot(v.x - c.pre.x, v.z - c.pre.z), own: Math.hypot(this.at.x - c.x, this.at.z - c.z) < (c.length + this.at.length) / 2 + 2.5 }); if (c.model.body.type === 'car') { if (d.frontOff && !had[0]) this.shed.push({ car: c, end: -1 }); if (d.rearOff && !had[1]) this.shed.push({ car: c, end: 1 }); } this.shape(c); if (Math.hypot(this.at.x - c.x, this.at.z - c.z) < (c.length + this.at.length) / 2 + 2.5) c.struck = true; } }
-    for (const c of this.cars) { const tr = c.trailer; if (tr?.body && c.from === undefined) { const v = tr.body.linvel(); knock((tr.dents ??= fresh()), v.x - tr.vx, v.z - tr.vz, tr.yaw, TRAILERS[tr.box].L, 9000); } }
+    for (const c of this.cars) if (c.body && c.pre && !c.shove && !twoWheel(c.kind)) { const v = c.body.linvel(); this.mark(c, v.x - c.pre.x, v.z - c.pre.z, v.x, v.z, this.touching(c)); }
+    for (const c of this.cars) { const tr = c.trailer; if (tr?.body && c.from === undefined && !c.shove) { const v = tr.body.linvel(); knock((tr.dents ??= fresh()), v.x - tr.vx, v.z - tr.vz, tr.yaw, TRAILERS[tr.box].L, 9000); } }
+    // One already knocked loose is shoved too if the player now boosts into it.
+    if (this.at.boost) for (const c of this.cars) if (c.body && c.pre && c.loose && !c.shove && !c.racer && c.from === undefined && this.touching(c)) { const v = c.body.linvel(); if (Math.hypot(v.x - c.pre.x, v.z - c.pre.z) > 1) this.startShove(c, v.x, v.z); }
     for (const c of this.cars) if (c.body && !c.loose && c.from === undefined) { const v = c.body.linvel(), w = c.body.angvel(), t = c.trailer?.body, tv = t?.linvel(), hit = !!t && !!tv && (Math.hypot(tv.x - c.trailer!.vx, tv.z - c.trailer!.vz) > 0.25 || Math.abs(t.angvel().y) > 0.15);
-      if (hit || Math.hypot(v.x - c.vx, v.z - c.vz) > 0.25 || Math.abs(w.y) > 0.15) { c.loose = true; c.still = 0; c.braking = true; c.hazard = false; if (c.taxi) c.taxi.stopAt = null; } }
+      if (hit || Math.hypot(v.x - c.vx, v.z - c.vz) > 0.25 || Math.abs(w.y) > 0.15) {
+        c.loose = true; c.still = 0; c.braking = true; c.hazard = false; if (c.taxi) c.taxi.stopAt = null;
+        // A boosted hit shoves it off its path with an impulse, a roll and a skid; a normal one slides as before.
+        if (this.at.boost && !c.racer && this.touching(c)) this.startShove(c, v.x, v.z);
+      } }
+  }
+  /** Starts a boost shove on a vehicle that has just been hit by the player. */
+  private startShove(c: Vehicle, vx: number, vz: number): void {
+    const at = this.at, dx = c.x - at.x, dz = c.z - at.z, d = Math.hypot(dx, dz);
+    // The push is where the physics threw it, or straight away from the player if it had not started moving yet.
+    let px = vx - (c.pre?.x ?? c.vx), pz = vz - (c.pre?.z ?? c.vz);
+    if (Math.hypot(px, pz) < 0.2) { px = at.vx - c.vx; pz = at.vz - c.vz; }
+    if (Math.hypot(px, pz) < 0.2) { px = dx; pz = dz; }
+    const fx = -Math.sin(c.yaw), fz = -Math.cos(c.yaw), rx = -fz, rz = fx, across = (at.x - c.x) * rx + (at.z - c.z) * rz;
+    const side = clamp(across / Math.max(0.5, (c.length + at.length) / 2), -1, 1);
+    const speed = Math.max(Math.hypot(at.vx - c.vx, at.vz - c.vz), Math.hypot(at.vx, at.vz) * 0.85);
+    const dims = size(c.model), heavy = c.kind.id === 'lorry' || c.kind.id === 'bus', bike = twoWheel(c.kind);
+    const s = beginShove({ mass: c.kind.mass, length: dims.length, width: dims.width, height: dims.height, twoWheel: bike, heavy },
+      { speed, x: px, z: pz, yaw: c.yaw, side, playerMass: at.mass }, { x: c.x, z: c.z, yaw: c.yaw, pitch: c.pitch, roll: c.roll, ground: c.y, vx: c.pre?.x ?? c.vx, vz: c.pre?.z ?? c.vz });
+    c.shove = s; c.vx = s.vx; c.vz = s.vz; c.speed = Math.hypot(s.vx, s.vz);
+    // Visible sparks and sound at the contact, even for a glancing boost hit.
+    if (this.bangs.length < 12) { const k = d > 0.01 ? Math.min(0.8, (c.length / 2) / d) : 0.5; this.bangs.push({ x: at.x + dx * k, y: c.y + 0.7, z: at.z + dz * k, vx: s.vx, vz: s.vz, hard: clamp(4 + speed * 0.18, 4, 14), own: true }); }
+    // A boosted hit always leaves a mark on anything with a body, not only when the physics step dented it.
+    if (!bike) { const pl = Math.hypot(px, pz) || 1, dv = clamp(4 + speed * 0.16, 4, 14); this.mark(c, px / pl * dv, pz / pl * dv, s.vx, s.vz, true); if (c.shove === s) { c.pitch = s.pitch; c.roll = s.roll; } }
+  }
+  /** The street or expressway height under a shoved vehicle; keeps the last height when it goes off the road. */
+  private groundUnder(s: ShoveState, fallback: number): number {
+    let best = fallback, far = 4;
+    for (const h of this.index.at(s.x, s.z, 3)) { const d = Math.abs(h.y - fallback); if (d < far) { far = d; best = h.y; } }
+    return best;
+  }
+  /** Moves a shoved vehicle one step, tumbling or skidding, and then either puts it back on the road or says to remove it. */
+  private shoveSlide(c: Vehicle, dt: number): boolean {
+    const s = c.shove!, dims = size(c.model), was = c.body?.linvel();
+    // A wall, another vehicle or the player changed its speed in the last physics step: it goes on from there, within the cap.
+    if (was && c.pre && s.phase !== 'rest' && Math.hypot(was.x - c.pre.x, was.z - c.pre.z) > 1) { s.vx = was.x; s.vz = was.z; capSpeed(s); }
+    stepShove(s, dt);
+    s.ground = this.groundUnder(s, s.ground);
+    c.x = s.x; c.z = s.z; c.yaw = s.yaw; c.pitch = s.pitch; c.roll = s.roll;
+    c.y = s.ground + s.lift + groundClearance(s.pitch, s.roll, dims.width, dims.length, dims.height);
+    c.vx = s.vx; c.vz = s.vz; c.speed = Math.hypot(s.vx, s.vz); c.rolled = (c.rolled ?? 0) + c.speed * dt;
+    c.still = s.phase === 'rest' || (c.speed < 0.4 && s.phase === 'skid') ? c.still + dt : 0;
+    const b = c.body;
+    if (b) { b.setTranslation({ x: c.x, y: c.y, z: c.z }, true); b.setRotation(eulerQuaternion(c.pitch, c.yaw, c.roll), true); b.setLinvel({ x: c.vx, y: 0, z: c.vz }, true); b.setAngvel({ x: 0, y: 0, z: 0 }, true); c.pre = { x: c.vx, z: c.vz }; }
+    if (c.trailer) { this.haul(c, dt); if (c.trailer.body) this.steerTrailer(c.trailer); }
+    if (s.phase === 'rest' && s.rest >= SHOVE.restTime) {
+      if (shoveUpright(s) && this.recoverLoose(c)) { c.shove = undefined; c.vx = c.vz = 0; return false; }
+      // A wreck is not taken away beside the player, unless it has lain there for long.
+      return s.rest > SHOVE.linger || Math.hypot(c.x - this.at.x, c.z - this.at.z) > SHOVE.near;
+    }
+    return s.age > SHOVE.maxAge;
+  }
+  /** Puts a vehicle that has come to rest back on its path, if it is pointing along a lane and there is room; false if it cannot. */
+  protected recoverLoose(c: Vehicle): boolean {
+    const fx = -Math.sin(c.yaw), fz = -Math.cos(c.yaw);
+    const home = this.spots(c.x, c.y, c.z, fx, fz).filter(p => { const f = frameAt(p.strip, p.s); return f.tx * fx + f.tz * fz > 0.93 && Math.abs(p.lat) < f.half - 1.2 && p.strip.s[p.strip.n - 1] - p.s > 20; })[0];
+    if (!home || (c.body && !this.room(c, home))) return false;
+    this.move(c, home); c.loose = false; c.speed = 0; c.accel = 0; c.vx = c.vz = 0; c.still = 0; c.pitch = 0; c.roll = 0;
+    return true;
   }
   /**
    * Whether a stopped vehicle can straighten up in its lane without swinging into something. It waits for as long as the player's car is in
@@ -496,14 +573,17 @@ export class Traffic {
     return !this.world!.intersectionWithShape({ x: f.x - f.tz * to.lat, y: c.y + 0.35 + high, z: f.z + f.tx * to.lat }, { x: 0, y: Math.sin(yaw / 2), z: 0, w: Math.cos(yaw / 2) },
       new RAPIER.Cuboid(k.width / 2, high, k.length / 2), undefined, bits(4, 4), undefined, c.body!, o => { const b = o.parent(); return !!b && b.isDynamic() && b !== c.trailer?.body && (patient || b.gravityScale() > 0); });
   }
-  protected slide(c: Vehicle, dt: number) {
+  /** One step of a loose vehicle. Returns true when a shoved one has finished resting and should be removed. */
+  protected slide(c: Vehicle, dt: number): boolean {
+    if (c.shove) return this.shoveSlide(c, dt);
     const b = c.body!, v = b.linvel(), t = b.translation(), q = b.rotation(); c.yaw = 2 * Math.atan2(q.y, q.w); c.x = t.x; c.z = t.z; c.speed = Math.hypot(v.x, v.z); c.vx = v.x; c.vz = v.z;
     const fx = -Math.sin(c.yaw), fz = -Math.cos(c.yaw), along = v.x * fx + v.z * fz, across = v.x * -fz + v.z * fx, cut = (a: number, by: number) => Math.sign(a) * Math.max(0, Math.abs(a) - by * dt), a = cut(along, 3.6), s = cut(across, 7.5); c.rolled = (c.rolled ?? 0) + a * dt;
     const hit = this.index.at(c.x, c.z, 3).filter(h => Math.abs(h.y - c.y) < 1.5).sort((m, n) => Math.abs(m.y - c.y) - Math.abs(n.y - c.y))[0]; if (hit) c.y = hit.y;
     b.setTranslation({ x: t.x, y: c.y, z: t.z }, true); b.setLinvel({ x: a * fx - s * fz, y: 0, z: a * fz + s * fx }, true); c.pre = { x: a * fx - s * fz, z: a * fz + s * fx }; if (c.trailer) { this.haul(c, dt); if (c.trailer.body) this.steerTrailer(c.trailer); } b.setAngvel({ x: 0, y: b.angvel().y * Math.exp(-2.4 * dt), z: 0 }, true);
-    c.still = c.speed < 0.4 ? c.still + dt : 0; if (c.still < (c.racer ? 0.6 : 3)) return;
+    c.still = c.speed < 0.4 ? c.still + dt : 0; if (c.still < (c.racer ? 0.6 : 3)) return false;
     // Drive on if it is still pointing roughly the right way; otherwise wait there with its brake lights on.
     const home = this.spots(c.x, c.y, c.z, fx, fz).filter(p => { const f = frameAt(p.strip, p.s); return f.tx * fx + f.tz * fz > 0.93 && Math.abs(p.lat) < f.half - 1.2 && p.strip.s[p.strip.n - 1] - p.s > 20; })[0];
     if (home && this.room(c, home)) { this.move(c, home); c.loose = false; c.speed = 0; c.accel = 0; }
+    return false;
   }
 }
