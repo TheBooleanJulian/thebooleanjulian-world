@@ -230,7 +230,7 @@ this.sideMirror(x, base, W, body, trim, dark, amber);
     shell(0, 0.6, 0, Math.PI * 2, body); shell(0.6, 1, 0, Math.PI * 2, trim); shell(0.535, 0.585, out, Math.PI / 2, amber, 1.025);
     const pane = new THREE.CircleGeometry(1, 32), q = pane.attributes.position as THREE.BufferAttribute; for (let i = 0; i < q.count; i++) q.setXY(i, Math.sign(q.getX(i)) * Math.abs(q.getX(i)) ** 0.62 * half[0] * 0.8, Math.sign(q.getY(i)) * Math.abs(q.getY(i)) ** 0.62 * half[1] * 0.74);
     const glass = new THREE.Mesh(pane, new THREE.MeshBasicMaterial({ color: 0x5a6670 })); glass.position.set(at[0] + x * 0.002, at[1], at[2] + 0.052); this.group.add(glass);
-    const foot = new THREE.Mesh(new THREE.BoxGeometry(0.17, 0.028, 0.07), dark); foot.position.set(x * (W / 2 - 0.03), base + 0.945, at[2] + 0.005); foot.rotation.z = x * 0.18; this.group.add(foot);
+    const foot = new THREE.Mesh(new THREE.BoxGeometry(0.17, 0.028, 0.07), dark); foot.name = 'mirror-foot'; foot.position.set(x * (W / 2 - 0.03), base + 0.945, at[2] + 0.005); foot.rotation.z = x * 0.18; this.group.add(foot);
     const parts = this.group.children.slice(before) as THREE.Mesh[]; for (const o of parts) o.userData.keep = true; this.mirrors.push({ parts, glass, at: new THREE.Vector3(at[0], at[1], at[2]), off: false });
   }
 
@@ -257,14 +257,24 @@ this.sideMirror(x, base, W, body, trim, dark, amber);
     this.motor = take('Engine_Hybrid');
     // The mirrors with a picture in them stay the ones built in code, moved to where this body has its own: the Aldis's are where they already were.
     (['L', 'R'] as const).forEach((n, k) => { const mark = root.getObjectByName(`Mirror_${n}`), m = this.mirrors[k]; if (!mark) return; const by = new THREE.Vector3().setFromMatrixPosition(home.clone().multiply(mark.matrixWorld)).sub(new THREE.Vector3(k ? 0.8 : -0.8, 0.93, -0.74)); if (by.lengthSq() < 1e-6) return;
+      // The foot stands by the door of a car as wide as this one; on a very wide body that would leave it out beyond the mirror, holding nothing.
+      const foot = m.parts.find(o => o.name === 'mirror-foot')!; if (Math.abs(foot.position.x) > Math.abs(m.at.x) + 0.06) { foot.position.x = Math.sign(m.at.x) * (Math.abs(m.at.x) - 0.07); this.bits.find(b => b.m === foot)?.first.setX(foot.position.x); }
       m.at.add(by); for (const o of m.parts) { o.position.add(by); this.bits.find(b => b.m === o)?.first.add(by); } });
     ['FL', 'FR', 'RL', 'RR'].forEach((n, i) => { const part = root.getObjectByName(`Wheel_${n}`)!, roll = this.wheels[i].children[0], back = part.matrixWorld.clone().invert(); roll.clear(); part.traverse(o => { if (o instanceof THREE.Mesh) { const m = new THREE.Mesh((o.geometry as THREE.BufferGeometry).clone().applyMatrix4(back.clone().multiply(o.matrixWorld)), o.material); m.castShadow = true; roll.add(m); } }); });
     // Indicators and reversing lamps, which the Blender body leaves out: small lamps laid on whatever skin is there.
-    this.group.updateMatrixWorld(true); const skins = this.skins(), up = new THREE.Vector3(0, 1, 0); { const now = screen(skins), rise = Math.max(...now.map((y, i) => y - before[i]).filter(Number.isFinite)); if (Number.isFinite(rise)) this.wipers.group.position.y += rise + 0.004; }
+    this.group.updateMatrixWorld(true); const skins = this.skins(), up = new THREE.Vector3(0, 1, 0); { const now = screen(skins), rise = Math.max(...now.map((y, i) => y - before[i]).filter(Number.isFinite)); if (fit.screen) this.layWipers(fit.screen, base, skins); else if (Number.isFinite(rise)) this.wipers.group.position.y += rise + 0.004; }
     const lamp = (x: number, y: number, end: -1 | 1, wide: number, mat: THREE.Material) => { const hit = this.touch(skins, new THREE.Vector3(x, base + y, end * 4), new THREE.Vector3(0, 0, -end)); if (!hit) return; const m = new THREE.Mesh(new THREE.BoxGeometry(wide, 0.026, 0.012), mat); m.position.copy(hit.at); const side = up.clone().cross(hit.normal).normalize(); m.quaternion.setFromRotationMatrix(new THREE.Matrix4().makeBasis(side, hit.normal.clone().cross(side), hit.normal)); this.group.add(m); this.riders.push({ m, at: m.position.clone(), end, lie: 0 }); };
     for (const s of [-1, 1] as const) { const amber = this.amber[s < 0 ? 0 : 1]; lamp(s * fit.front[0], fit.front[1], -1, 0.12, amber); lamp(s * fit.rear[0], fit.rear[1], 1, 0.13, amber); lamp(s * fit.white[0], fit.white[1], 1, 0.09, this.white); }
     this.group.updateMatrixWorld(true); for (const r of this.riders) if (Number.isNaN(r.lie)) r.lie = r.at.z - (this.touch(skins, new THREE.Vector3(r.at.x, r.at.y, r.end * 4), new THREE.Vector3(0, 0, -r.end))?.at.z ?? r.at.z) || 1e-6;
     this.paint(...this.worn); this.repair(); this.bare(this.bared);
+  }
+  /** Puts the wipers on a windscreen far from the Aldis's. From the driver's seat they and the rain stay on the glass of the Aldis's dashboard, which is raised to the driver's eyes. */
+  private layWipers([z0, y0, z1, y1]: [number, number, number, number], base: number, skins: THREE.Object3D[]) {
+    this.wipers.group.position.y = Math.max(1.05, this.spec.body.height * 0.815) - 1.17; const lift = this.wipers.group.position.y, was = this.wipers.glassAt(0, Wipers.foot), up = this.wipers.glassAt(0, Wipers.foot + 0.3).sub(was).normalize(), to = new THREE.Vector3(0, y1 - y0, z1 - z0).normalize();
+    const tall = Math.hypot(y1 - y0, z1 - z0), size = Math.min(1, tall / 0.75) /* the longer arm must stay below the top of a low windscreen */, turn = new THREE.Quaternion().setFromUnitVectors(up, to), out = new THREE.Vector3(0, -to.z, to.y); if (out.y < 0) out.negate(); const foot = new THREE.Vector3(0, base + y0, z0).addScaledVector(to, Wipers.foot);
+    // Far enough out that no blade cuts into the glass where it is bent across the middle.
+    let clear = -Infinity; for (const [a, b] of Wipers.reach) for (let k = 0; k <= 6; k++) { const x = a + ((b - a) * k) / 6, own = this.wipers.glassAt(x, Wipers.foot).sub(was).multiplyScalar(size).applyQuaternion(turn).add(foot), hit = this.touch(skins, own.clone().addScaledVector(out, 1), out.clone().negate()); if (hit) clear = Math.max(clear, hit.at.sub(own).dot(out)); }
+    foot.addScaledVector(out, Number.isFinite(clear) ? clear + 0.004 : 0); foot.y -= lift; this.wipers.lay(foot.sub(was.multiplyScalar(size).applyQuaternion(turn)), turn, size);
   }
   /** The body colour with the panel lines drawn on it, on a body that has them; and the paint chosen last. */
   private lined: THREE.MeshPhysicalMaterial | null = null; private worn: [number, number] = [-1, 0];

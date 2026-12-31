@@ -163,3 +163,22 @@ for (const id of TAXI_MODELS.map(m => m.id).filter(id => SHELLS[id])) test(`the 
   assert.ok(b.min.y + up > H - 0.15 && b.min.y + up < H, `feet at ${b.min.y + up}`); assert.ok(b.max.y + up > H + 0.1 && b.max.y + up < H + 0.22, `top at ${b.max.y + up}`); const lit = new THREE.Box3().setFromObject(g.children[2], true); assert.ok(lit.max.z < g.position.z, 'the word is at the front only'); assert.ok(Math.abs(b.min.x + b.max.x) < 0.01 && Math.abs(g.position.z) < 0.9);
   car.repair(); car.taxi = false; assert.equal(seen(car), plain);
 });
+
+/** The car as the game drives it: its own size and height of middle. */
+const driven = (id: string) => { const b = DESIGNS.find(d => d.id === id)!.body as { L: number; W: number; H: number; wb: number; r: number }, spec = { ...TUNER, wheelbase: b.wb, wheelRadius: b.r, body: { width: b.W, height: b.H, length: b.L } }, car = new CarModel(spec); car.wear(shell(id), SHELLS[id]); car.group.updateMatrixWorld(true); return { car, spec, b }; };
+const RAIN = { label: '', rain: 1, snow: 0, gloom: 0, murk: 0, wet: 1, sweep: 1, rest: 0, gale: 0, thunder: false };
+
+for (const id of ['sprynter-police', 'ambul', 'gurka-police']) test(`the wipers of the ${id} sweep its windscreen, just clear of the glass, and stay off its roof`, () => {
+  const { car, spec } = driven(id), [z0, y0, z1, y1] = SHELLS[id].screen!, glass = car.group.children.filter(o => ((o as InstanceType<typeof THREE.Mesh>).material as { name?: string } | undefined)?.name === 'Glass' || (o as InstanceType<typeof THREE.Mesh>).material === (car as any).glass), to = new THREE.Vector3(0, y1 - y0, z1 - z0).normalize(), out = new THREE.Vector3(0, -to.z, to.y);
+  for (const inside of [false, true, false]) for (let k = 0; k < 8; k++) { car.wipers.update(0.125, RAIN, 1, 0, inside, 1); if (inside) continue; car.group.updateMatrixWorld(true);
+    car.wipers.group.traverse(o => { const m = o as InstanceType<typeof THREE.Mesh>; if (!m.isMesh || m.geometry.type !== 'BoxGeometry') return; const p = m.getWorldPosition(new THREE.Vector3()), up = p.y + spec.cgHeight, box = new THREE.Box3().setFromObject(m, true); assert.ok(box.max.y + spec.cgHeight < y1 + 0.03, `a blade reaches ${(box.max.y + spec.cgHeight).toFixed(2)} m, above the glass`); assert.ok(up > y0 - 0.1 && up < y1 + 0.02 && p.z > z0 - 0.15 && p.z < z1 + 0.02, `an arm at ${p.toArray().map(v => v.toFixed(2))}, ${up.toFixed(2)} m up`);
+      const hit = new THREE.Raycaster(p.clone().addScaledVector(out, 0.5), out.clone().negate()).intersectObjects(glass, false)[0]; if (hit) { const gap = 0.5 - hit.distance; assert.ok(gap < 0 && gap > -0.13, `${-gap} m off the glass`); } }); }
+});
+
+for (const id of Object.keys(SHELLS)) test(`the ${id} has its mirror feet under its mirrors, before a crash and after a repair`, () => {
+  const { car } = driven(id), fine = () => { for (const m of car.mirrors) { const foot = m.parts.find(o => o.name === 'mirror-foot')!; assert.ok(Math.abs(foot.position.x) < Math.abs(m.at.x) + 0.061, `a foot at ${foot.position.x}, the mirror at ${m.at.x}`); } }; fine(); car.dent({ x: 0, y: 0.1, z: -2 }, { x: 0, y: 0, z: 1 }, 0.1); car.repair(); fine();
+});
+
+test('the four lamps on the roof rails of the Kruzer patrol car flash, left and right in turn', () => {
+  const s = shell('kruzer-police'); s.updateWorldMatrix(true, true); const list = beaconsOf(s.getObjectByName('Body')!.parent!, new THREE.Matrix4()); assert.equal(list.length, 4); assert.equal(list.filter(b => lights(b, true)).length, 2); assert.equal(list.filter(b => b.z < 1).length, 2);
+});
