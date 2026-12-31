@@ -105,6 +105,8 @@ export interface News { w: number; strip: Strip | null; s: number; lat: number; 
 export interface Player { x: number; y: number; z: number; vx: number; vz: number; length: number; width: number }
 
 const NEAR = 130, FAR = 850, GAP = 5, TICK = 0.1;
+/** The hardest a car brakes (think() holds it to -8 m/s� at most): a car spawned behind another must be able to stop for it at this rate. */
+const HARD_BRAKE = 8;
 /** Metres before the end of a merging expressway where traffic starts to line up. */
 const ZIP = 260;
 /** Lane 0 is the fast lane beside the median. Lanes come and go on the left, so the others keep their number. */
@@ -217,8 +219,10 @@ export class Traffic {
       if (bus) { c.sign = bus.sign; c.service = bus.service; if (bus.service !== undefined) c.exit = false; } if (kind.id === 'van' || kind.id === 'lorry') c.ad = (tint * 421.3) % 1 < AD_SHARE ? 1 + Math.floor(((tint * 87.1) % 1) * 3) : 0;
       if (cab) { c.taxi = { paint: taxiPaint(model.id, tint), hired: this.rnd() < 0.45, stopAt: null, wait: 0 }; c.eager = 1.05 + this.rnd() * 0.12; }
       if (model.trailer) c.back = this.hitch(model) + TRAILERS[model.trailer].L - TRAILERS[model.trailer].kingpin - dims.length / 2;
-      const a = this.nearest(c, w.strip, s, lat, 1, 60), b = this.nearest(c, w.strip, s, lat, -1, 60); if ((a && a.gap < this.space) || (b && b.gap < this.space)) continue;
-      c.speed = this.cruise(c); this.pose(c); if (model.trailer) this.couple(c, model.trailer); c.spots = this.spots(c.x, c.y, c.z, f.tx, f.tz); this.join(c); count++;
+      // Set the speed first: a car spawned behind a slower one needs room to stop for it, not just the space margin.
+      c.speed = this.cruise(c);
+      const a = this.nearest(c, w.strip, s, lat, 1, 60), b = this.nearest(c, w.strip, s, lat, -1, 60); if ((a && a.gap < this.space + Math.max(0, c.speed ** 2 - a.car.speed ** 2) / (2 * HARD_BRAKE)) || (b && b.gap < this.space)) continue;
+      this.pose(c); if (model.trailer) this.couple(c, model.trailer); c.spots = this.spots(c.x, c.y, c.z, f.tx, f.tz); this.join(c); count++;
     }
   }
 
