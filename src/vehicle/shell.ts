@@ -2,7 +2,7 @@ import type { Object3D } from 'three';
 
 /** Where the small lamps and the bonnet's fold go on a body, in metres above the road; x is metres out from the middle. */
 export interface Fit { url: string; /** Indicators front and back, and the reversing lamps: [x, height]. */ front: [number, number]; rear: [number, number]; white: [number, number];
-  /** How far the headlamps are above the Aldis's. */ lamps: number; /** Above this a crushed end folds up; below it, it only shortens. */ fold: number; /** A pickup's tailgate: hinged at its foot, it drops outwards. */ drops?: true; /** Its paint and markings are in the body's own picture, so no colour is laid over them. */ painted?: true;
+  /** How far the headlamps are above the Aldis's. */ lamps: number; /** Above this a crushed end folds up; below it, it only shortens. */ fold: number; /** The windscreen of a van or lorry-like body, whose glass is nowhere near the Aldis's: the foot and the top of it on the middle line, as [z, height, z, height]. The wipers are laid on it. */ screen?: [number, number, number, number]; /** A pickup's tailgate: hinged at its foot, it drops outwards. */ drops?: true; /** Its paint and markings are in the body's own picture, so no colour is laid over them. */ painted?: true;
   /** Where a goods van carries an advert on each side: its middle along the van, length, height, and how far out its foot and its top are. */ ad?: [z: number, long: number, y: number, foot: number, top: number] }
 /** The bodies made in Blender (models/ in Straits Run), by the id of the design each one is of. */
 export const SHELLS: Record<string, Fit> = {
@@ -45,10 +45,10 @@ export const SHELLS: Record<string, Fit> = {
   'pajyro-police': { url: '/models/pajyro_police.glb', front: [0.78, 0.991], rear: [0.84, 1.176], white: [0.81, 1.074], lamps: 0.366, fold: 0.931, painted: true },
   'kruzer-police': { url: '/models/kruzer_police.glb', front: [0.8, 0.998], rear: [0.78, 1.083], white: [0.56, 0.988], lamps: 0.373, fold: 0.938, painted: true },
   'hylux-police': { url: '/models/hylux_police.glb', front: [0.8, 1.02], rear: [0.82, 1.071], white: [0.8, 0.887], lamps: 0.395, fold: 0.96, drops: true, painted: true },
-  'sprynter-police': { url: '/models/sprynter_police.glb', front: [0.84, 1.04], rear: [0.92, 1.3], white: [0.92, 1.102], lamps: 0.415, fold: 0.98, painted: true },
-  'gurka-police': { url: '/models/gurka_police.glb', front: [0.86, 1.375], rear: [1.03, 1.404], white: [1.03, 1.146], lamps: 0.75, fold: 1.315, painted: true },
+  'sprynter-police': { url: '/models/sprynter_police.glb', front: [0.84, 1.04], rear: [0.92, 1.3], white: [0.92, 1.102], lamps: 0.415, fold: 0.98, screen: [-2.263, 1.613, -1.682, 2.281], painted: true },
+  'gurka-police': { url: '/models/gurka_police.glb', front: [0.86, 1.375], rear: [1.03, 1.404], white: [1.03, 1.146], lamps: 0.75, fold: 1.315, screen: [-1.304, 1.932, -0.883, 2.438], painted: true },
   'everust-ouv': { url: '/models/everust_ouv.glb', front: [0.8, 1.053], rear: [0.84, 1.224], white: [0.82, 1.025], lamps: 0.428, fold: 0.993, painted: true },
-  ambul: { url: '/models/sprynter_ambulance.glb', front: [0.84, 1.04], rear: [0.92, 1.3], white: [0.92, 1.102], lamps: 0.415, fold: 0.98, painted: true },
+  ambul: { url: '/models/sprynter_ambulance.glb', front: [0.84, 1.04], rear: [0.92, 1.3], white: [0.92, 1.102], lamps: 0.415, fold: 0.98, screen: [-2.263, 1.613, -1.682, 2.281], painted: true },
 };
 
 /** A lorry, bus or motorcycle made in Blender. It has no doors, bonnet or bumpers of its own to lose, so CarModel can't wear it: the fleet draws it (traffic/fleet.ts), for the traffic and
