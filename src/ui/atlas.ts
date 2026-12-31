@@ -3,6 +3,7 @@ import type { Island } from '../game/island.ts';
 import { LAND } from '../game/mapfile.ts';
 import type { Network } from '../game/network.ts';
 import { frameAt } from '../roads/strip.ts';
+import { drawDestination, drawGarage, type MapPoi, type MapRoute } from './mapmarkers.ts';
 
 interface Label { x: number; z: number; text: string; road: boolean }
 /** The whole map, north up. Drag to move, wheel or pinch to zoom. */
@@ -13,11 +14,17 @@ export class Atlas {
   private view = { x: 0, z: 0, k: 1 }; private fit = 1; private me = { x: 0, z: 0, yaw: 0 };
   /** The race route, if there is one. */
   route: Path2D | null = null;
+  /** The GPS route and its destination, if there is one. */
+  gps: MapRoute | null = null;
+  /** Garages and other places marked on the map. */
+  pois: MapPoi[] = [];
   /** Spots to go and look at, and the one picked on the map or in the list. */
   /** Other players: magenta arrows with their names above. */ others: Iterable<{ x: number; z: number; name?: string; yaw?: number }> = [];
   checks: Spot[] = []; picked: Spot | null = null;
   /** Called when a spot is tapped on the map. */
   onPick: (s: Spot | null) => void = () => {};
+  /** Called with a place in map metres when the map itself is tapped, away from a pin. */
+  onMapClick: (x: number, z: number) => void = () => {};
   private moved = 0;
   private touches = new Map<number, { x: number; y: number }>();
   /** Where a mouse is over the map. The map draws its own pointer there, so it can never be lost against the roads. */
@@ -50,9 +57,10 @@ export class Atlas {
       this.touches.set(e.pointerId, now);
     });
     for (const n of ['pointerup', 'pointercancel'] as const) canvas.addEventListener(n, e => { const one = this.touches.size === 1; this.touches.delete(e.pointerId); if (!this.touches.size) canvas.classList.remove('dragging');
-      // A tap, not a drag: pick the spot under it, or clear the pick.
-      if (n === 'pointerup' && one && this.moved < 8 && this.checks.length) { const v = this.view, w = canvas.clientWidth / 2, h = canvas.clientHeight / 2; let best: Spot | null = null, d = 22;
-        for (const c of this.checks) { const e2 = Math.hypot((c.x - v.x) * v.k + w - e.offsetX, (c.z - v.z) * v.k + h - e.offsetY); if (e2 < d) { d = e2; best = c; } } this.pick(best); this.onPick(best); } });
+      // A tap, not a drag: pick the pin under it, or send the place on the map to the game.
+      if (n === 'pointerup' && one && this.moved < 8) { const v = this.view, w = canvas.clientWidth / 2, h = canvas.clientHeight / 2; let best: Spot | null = null, d = 22;
+        for (const c of this.checks) { const e2 = Math.hypot((c.x - v.x) * v.k + w - e.offsetX, (c.z - v.z) * v.k + h - e.offsetY); if (e2 < d) { d = e2; best = c; } }
+        if (best) { this.pick(best); this.onPick(best); } else { if (this.checks.length) { this.pick(null); this.onPick(null); } this.onMapClick(v.x + (e.offsetX - w) / v.k, v.z + (e.offsetY - h) / v.k); } } });
     addEventListener('resize', () => { if (canvas.clientWidth) this.whole(); });
   }
   /** Call once the canvas is on screen. */
@@ -75,7 +83,9 @@ export class Atlas {
     g.setTransform(dpr * v.k, 0, 0, dpr * v.k, dpr * (w / 2 - v.x * v.k), dpr * (h / 2 - v.z * v.k)); g.lineJoin = g.lineCap = 'round';
     if (this.land) { g.imageSmoothingEnabled = true; g.drawImage(this.land.image, this.land.x, this.land.z, this.land.image.width * this.land.step, this.land.image.height * this.land.step); g.strokeStyle = ink('--ink-muted'); g.globalAlpha = 0.45; g.lineWidth = Math.max(10, 0.9 / v.k); g.stroke(this.streets[0]); if (v.k > this.fit * 1.6) { g.globalAlpha = 0.35; g.lineWidth = Math.max(8, 0.7 / v.k); g.stroke(this.streets[1]); } g.globalAlpha = 1; }
     g.strokeStyle = ink('--ink-muted'); g.lineWidth = Math.max(8, 1.6 / v.k); g.stroke(this.slip);
-    g.strokeStyle = ink('--ink'); g.lineWidth = Math.max(12, 2.6 / v.k); g.stroke(this.main); if (this.route) { g.strokeStyle = ink('--cyan'); g.lineWidth = Math.max(16, 4 / v.k); g.stroke(this.route); }
+    g.strokeStyle = ink('--ink'); g.lineWidth = Math.max(12, 2.6 / v.k); g.stroke(this.main);
+    if (this.gps) { g.strokeStyle = ink('--bg'); g.lineWidth = Math.max(24, 6 / v.k); g.stroke(this.gps.path); g.strokeStyle = ink('--cyan'); g.lineWidth = Math.max(16, 4 / v.k); g.stroke(this.gps.path); }
+    if (this.route) { g.strokeStyle = ink('--cyan'); g.lineWidth = Math.max(16, 4 / v.k); g.stroke(this.route); }
     g.setTransform(dpr, 0, 0, dpr, 0, 0); g.textBaseline = 'middle'; g.textAlign = 'center';
     const [mx, my] = at(this.me.x, this.me.z), taken: [number, number, number, number][] = [[mx - 14, my - 14, mx + 14, my + 14]];
     for (const l of this.labels) {
@@ -95,6 +105,9 @@ export class Atlas {
     for (const c of this.checks) { const [x, y] = at(c.x, c.z); if (x < -20 || y < -20 || x > w + 20 || y > h + 20) continue; const big = c === this.picked, r = big ? 13 : 10;
       g.fillStyle = ink('--magenta'); g.strokeStyle = ink('--bg'); g.lineWidth = 3; g.beginPath(); g.moveTo(x, y); g.arc(x, y - r - 6, r, Math.PI * 0.75, Math.PI * 2.25); g.closePath(); g.stroke(); g.fill();
       g.fillStyle = ink('--on-accent'); g.font = `700 ${big ? 13 : 11}px ${ink('--font-mono')}`; g.fillText(String(c.n), x, y - r - 5); }
+    // Places such as the garage, and the GPS destination, sit above the roads with a small label.
+    for (const p of this.pois) { const [x, y] = at(p.x, p.z); if (x < -30 || y < -30 || x > w + 30 || y > h + 30) continue; if (p.kind === 'garage') { drawGarage(g, x, y, 22, ink('--cyan'), ink('--surface-raised'), ink('--ink'), ink('--bg')); g.font = `600 12px ${ink('--font-display')}`; g.textAlign = 'left'; g.lineJoin = 'round'; g.lineWidth = 4; g.strokeStyle = ink('--bg'); g.fillStyle = ink('--ink'); g.strokeText('Garage', x + 15, y + 1); g.fillText('Garage', x + 15, y + 1); } }
+    if (this.gps) { const [x, y] = at(this.gps.x, this.gps.z); if (x > -20 && y > -20 && x < w + 20 && y < h + 20) { drawDestination(g, x, y, 22, ink('--warning'), ink('--bg')); g.font = `600 12px ${ink('--font-display')}`; g.textAlign = 'left'; g.lineJoin = 'round'; g.lineWidth = 4; g.strokeStyle = ink('--bg'); g.fillStyle = ink('--warning'); g.strokeText('Destination', x + 15, y + 1); g.fillText('Destination', x + 15, y + 1); } g.textAlign = 'center'; }
     if (this.hover) { const { x, y } = this.hover; g.strokeStyle = ink('--bg'); g.lineWidth = 4; g.beginPath(); g.arc(x, y, 9, 0, Math.PI * 2); g.stroke(); g.strokeStyle = ink('--cyan'); g.lineWidth = 2; g.beginPath(); g.arc(x, y, 9, 0, Math.PI * 2); for (const [a, b, c, d] of [[x - 16, y, x - 5, y], [x + 5, y, x + 16, y], [x, y - 16, x, y - 5], [x, y + 5, x, y + 16]]) { g.moveTo(a, b); g.lineTo(c, d); } g.stroke(); }
     // Scale bar and north.
     const step = [100, 200, 500, 1000, 2000, 5000].find(m => m * v.k > 70) ?? 5000, len = step * v.k; g.strokeStyle = g.fillStyle = ink('--ink-muted'); g.lineWidth = 2; g.beginPath(); g.moveTo(16, h - 22); g.lineTo(16, h - 16); g.lineTo(16 + len, h - 16); g.lineTo(16 + len, h - 22); g.stroke();
