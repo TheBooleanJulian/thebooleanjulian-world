@@ -3,6 +3,7 @@ import type { Island } from '../game/island.ts';
 import { LAND } from '../game/mapfile.ts';
 import type { Network } from '../game/network.ts';
 import { frameAt } from '../roads/strip.ts';
+import { drawDestination, drawGarage, type MapPoi, type MapRoute } from './mapmarkers.ts';
 
 interface Label { x: number; z: number; text: string; road: boolean }
 /** The whole map, north up. Drag to move, wheel or pinch to zoom. */
@@ -13,11 +14,19 @@ export class Atlas {
   private view = { x: 0, z: 0, k: 1 }; private fit = 1; private me = { x: 0, z: 0, yaw: 0 };
   /** The race route, if there is one. */
   route: Path2D | null = null;
+  /** The GPS route and its destination, if there is one. */
+  gps: MapRoute | null = null;
+  /** Garages and other places marked on the map. */
+  pois: MapPoi[] = [];
   /** Spots to go and look at, and the one picked on the map or in the list. */
   /** Other players: magenta arrows with their names above. */ others: Iterable<{ x: number; z: number; name?: string; yaw?: number }> = [];
   checks: Spot[] = []; picked: Spot | null = null;
   /** Called when a spot is tapped on the map. */
   onPick: (s: Spot | null) => void = () => {};
+  /** Called with a place in map metres when the map itself is tapped, away from a pin. `reach` is how many metres a fingertip covers at this zoom. */
+  onMapClick: (x: number, z: number, reach: number) => void = () => {};
+  /** With the keyboard, the arrows move the map under a pointer in the middle and Enter picks the place there. */
+  private keys = false;
   private moved = 0;
   private touches = new Map<number, { x: number; y: number }>();
   /** Where a mouse is over the map. The map draws its own pointer there, so it can never be lost against the roads. */
@@ -26,7 +35,7 @@ export class Atlas {
   private land: { image: HTMLCanvasElement; x: number; z: number; step: number } | null = null; private streets: [Path2D, Path2D] = [new Path2D(), new Path2D()];
   /** The coast, water and woods as a picture, and the streets worth showing at this size. */
   private under(island: Island) {
-    const f = island.far, c = document.createElement('canvas'); c.width = f.w; c.height = f.h; const g = c.getContext('2d')!, d = g.createImageData(f.w, f.h), tone: Record<number, [number, number, number]> = { [LAND.water]: [14, 34, 58], [LAND.wood]: [22, 44, 38], [LAND.sand]: [52, 48, 46], [LAND.grass]: [28, 42, 46], [LAND.town]: [36, 40, 58], [LAND.works]: [44, 42, 50], [LAND.paved]: [40, 44, 60] };
+    const f = island.far, c = document.createElement('canvas'); c.width = f.w; c.height = f.h; const g = c.getContext('2d')!, d = g.createImageData(f.w, f.h), tone: Record<number, [number, number, number]> = { [LAND.water]: [14, 34, 58], [LAND.wood]: [22, 44, 38], [LAND.sand]: [52, 48, 46], [LAND.grass]: [28, 42, 46], [LAND.town]: [36, 40, 58], [LAND.works]: [44, 42, 50], [LAND.paved]: [40, 44, 60], [LAND.park]: [26, 62, 48] };
     for (let i = 0; i < f.data.length; i++) { const t = tone[f.data[i]] ?? tone[LAND.water]; d.data.set([t[0], t[1], t[2], 255], i * 4); } g.putImageData(d, 0, 0); this.land = { image: c, x: f.x, z: f.z, step: f.step };
     for (const s of island.streets) { const p = this.streets[s.rank < 2 ? 0 : 1]; s.pts.forEach((q, i) => { if (i) p.lineTo(q[0], q[1]); else p.moveTo(q[0], q[1]); }); }
   }
@@ -39,7 +48,7 @@ export class Atlas {
     for (const s of net.strips) s.parts.forEach((p, k) => { if (!/-[NE]$/.test(p.id)) return; const end = s.parts[k + 1]?.at ?? s.n - 1; for (const q of end - p.at > 3500 ? [0.15, 0.5, 0.85] : [0.5]) { const i = Math.floor(p.at + (end - p.at) * q); this.labels.push({ x: s.x[i], z: s.z[i], text: p.road === 'LBR' ? 'Lornie–Braddell' : p.road, road: true }); } });
     for (const e of net.exits) if (e.strip.kind === 'carriageway') { const f = frameAt(e.strip, e.s); this.labels.push({ x: f.x, z: f.z, text: `${e.num ? `${e.num} ` : ''}${e.lines[0]}`, road: false }); }
     canvas.addEventListener('wheel', e => { e.preventDefault(); this.zoom(Math.exp(-e.deltaY * 0.0015), e.offsetX, e.offsetY); }, { passive: false });
-    canvas.addEventListener('pointerdown', e => { canvas.setPointerCapture(e.pointerId); this.touches.set(e.pointerId, { x: e.offsetX, y: e.offsetY }); canvas.classList.add('dragging'); this.moved = 0; });
+    canvas.addEventListener('pointerdown', e => { canvas.setPointerCapture(e.pointerId); this.touches.set(e.pointerId, { x: e.offsetX, y: e.offsetY }); canvas.classList.add('dragging'); this.moved = this.touches.size > 1 ? 99 : 0; /* a pinch is never a tap */ if (this.keys) { this.keys = false; this.draw(); } });
     canvas.addEventListener('pointermove', e => { if (e.pointerType !== 'mouse') return; this.hover = { x: e.offsetX, y: e.offsetY }; if (!this.touches.size) this.draw(); });
     canvas.addEventListener('pointerleave', () => { this.hover = null; this.draw(); });
     canvas.addEventListener('pointermove', e => {
@@ -50,15 +59,25 @@ export class Atlas {
       this.touches.set(e.pointerId, now);
     });
     for (const n of ['pointerup', 'pointercancel'] as const) canvas.addEventListener(n, e => { const one = this.touches.size === 1; this.touches.delete(e.pointerId); if (!this.touches.size) canvas.classList.remove('dragging');
-      // A tap, not a drag: pick the spot under it, or clear the pick.
-      if (n === 'pointerup' && one && this.moved < 8 && this.checks.length) { const v = this.view, w = canvas.clientWidth / 2, h = canvas.clientHeight / 2; let best: Spot | null = null, d = 22;
-        for (const c of this.checks) { const e2 = Math.hypot((c.x - v.x) * v.k + w - e.offsetX, (c.z - v.z) * v.k + h - e.offsetY); if (e2 < d) { d = e2; best = c; } } this.pick(best); this.onPick(best); } });
+      // A tap, not a drag: pick the pin under it, or send the place on the map to the game.
+      if (n === 'pointerup' && one && this.moved < 8) { const v = this.view, w = canvas.clientWidth / 2, h = canvas.clientHeight / 2; let best: Spot | null = null, d = 22;
+        for (const c of this.checks) { const e2 = Math.hypot((c.x - v.x) * v.k + w - e.offsetX, (c.z - v.z) * v.k + h - e.offsetY); if (e2 < d) { d = e2; best = c; } }
+        if (best) { this.pick(best); this.onPick(best); } else { if (this.checks.length) { this.pick(null); this.onPick(null); } this.onMapClick(v.x + (e.offsetX - w) / v.k, v.z + (e.offsetY - h) / v.k, 22 / v.k); } } });
+    canvas.addEventListener('keydown', e => {
+      const pan = ({ ArrowLeft: [-1, 0], ArrowRight: [1, 0], ArrowUp: [0, -1], ArrowDown: [0, 1] } as Record<string, [number, number]>)[e.key], zoom = e.key === '+' || e.key === '=' ? 1.6 : e.key === '-' ? 1 / 1.6 : 0, pick = e.key === 'Enter' || e.key === ' ';
+      if (e.ctrlKey || e.metaKey || e.altKey || (!pan && !zoom && !pick)) return; e.preventDefault(); e.stopPropagation();
+      // The first key only shows the pointer, at the player, so Enter can't pick a place nobody has seen.
+      if (!this.keys) { this.keys = true; this.hover = null; this.centreOnMe(); if (!pan) return; }
+      if (pan) { const by = (e.shiftKey ? 120 : 30) / this.view.k; this.view.x += pan[0] * by; this.view.z += pan[1] * by; this.draw(); } else if (zoom) this.zoomBy(zoom); else if (!e.repeat) this.onMapClick(this.view.x, this.view.z, 22 / this.view.k);
+    });
     addEventListener('resize', () => { if (canvas.clientWidth) this.whole(); });
   }
   /** Call once the canvas is on screen. */
-  show(x: number, z: number, yaw: number) { this.me = { x, z, yaw }; this.touches.clear(); this.hover = null; this.canvas.classList.remove('dragging'); this.whole(); }
+  show(x: number, z: number, yaw: number) { this.me = { x, z, yaw }; this.touches.clear(); this.hover = null; this.keys = false; this.canvas.classList.remove('dragging'); this.whole(); }
   /** Highlights a spot and brings it into view. */
   pick(s: Spot | null, centre = false) { this.picked = s; if (s && centre) this.view = { x: s.x, z: s.z, k: Math.max(this.view.k, this.fit * 6) }; this.draw(); }
+  /** Draws again after something on the map has changed. */
+  refresh() { this.draw(); }
   whole() { const b = this.box, w = this.canvas.clientWidth, h = this.canvas.clientHeight; this.fit = Math.min((w - 80) / (b.x1 - b.x0), (h - 80) / (b.z1 - b.z0)); this.view = { x: (b.x0 + b.x1) / 2, z: (b.z0 + b.z1) / 2, k: this.fit }; this.draw(); }
   zoomBy(f: number) { this.zoom(f, this.canvas.clientWidth / 2, this.canvas.clientHeight / 2); }
   centreOnMe() { this.view = { x: this.me.x, z: this.me.z, k: Math.max(this.view.k, this.fit * 4) }; this.draw(); }
@@ -75,7 +94,9 @@ export class Atlas {
     g.setTransform(dpr * v.k, 0, 0, dpr * v.k, dpr * (w / 2 - v.x * v.k), dpr * (h / 2 - v.z * v.k)); g.lineJoin = g.lineCap = 'round';
     if (this.land) { g.imageSmoothingEnabled = true; g.drawImage(this.land.image, this.land.x, this.land.z, this.land.image.width * this.land.step, this.land.image.height * this.land.step); g.strokeStyle = ink('--ink-muted'); g.globalAlpha = 0.45; g.lineWidth = Math.max(10, 0.9 / v.k); g.stroke(this.streets[0]); if (v.k > this.fit * 1.6) { g.globalAlpha = 0.35; g.lineWidth = Math.max(8, 0.7 / v.k); g.stroke(this.streets[1]); } g.globalAlpha = 1; }
     g.strokeStyle = ink('--ink-muted'); g.lineWidth = Math.max(8, 1.6 / v.k); g.stroke(this.slip);
-    g.strokeStyle = ink('--ink'); g.lineWidth = Math.max(12, 2.6 / v.k); g.stroke(this.main); if (this.route) { g.strokeStyle = ink('--cyan'); g.lineWidth = Math.max(16, 4 / v.k); g.stroke(this.route); }
+    g.strokeStyle = ink('--ink'); g.lineWidth = Math.max(12, 2.6 / v.k); g.stroke(this.main);
+    if (this.gps) { g.strokeStyle = ink('--bg'); g.lineWidth = Math.max(24, 6 / v.k); g.stroke(this.gps.path); g.strokeStyle = ink('--cyan'); g.lineWidth = Math.max(16, 4 / v.k); g.stroke(this.gps.path); }
+    if (this.route) { g.strokeStyle = ink('--cyan'); g.lineWidth = Math.max(16, 4 / v.k); g.stroke(this.route); }
     g.setTransform(dpr, 0, 0, dpr, 0, 0); g.textBaseline = 'middle'; g.textAlign = 'center';
     const [mx, my] = at(this.me.x, this.me.z), taken: [number, number, number, number][] = [[mx - 14, my - 14, mx + 14, my + 14]];
     for (const l of this.labels) {
@@ -95,7 +116,11 @@ export class Atlas {
     for (const c of this.checks) { const [x, y] = at(c.x, c.z); if (x < -20 || y < -20 || x > w + 20 || y > h + 20) continue; const big = c === this.picked, r = big ? 13 : 10;
       g.fillStyle = ink('--magenta'); g.strokeStyle = ink('--bg'); g.lineWidth = 3; g.beginPath(); g.moveTo(x, y); g.arc(x, y - r - 6, r, Math.PI * 0.75, Math.PI * 2.25); g.closePath(); g.stroke(); g.fill();
       g.fillStyle = ink('--on-accent'); g.font = `700 ${big ? 13 : 11}px ${ink('--font-mono')}`; g.fillText(String(c.n), x, y - r - 5); }
-    if (this.hover) { const { x, y } = this.hover; g.strokeStyle = ink('--bg'); g.lineWidth = 4; g.beginPath(); g.arc(x, y, 9, 0, Math.PI * 2); g.stroke(); g.strokeStyle = ink('--cyan'); g.lineWidth = 2; g.beginPath(); g.arc(x, y, 9, 0, Math.PI * 2); for (const [a, b, c, d] of [[x - 16, y, x - 5, y], [x + 5, y, x + 16, y], [x, y - 16, x, y - 5], [x, y + 5, x, y + 16]]) { g.moveTo(a, b); g.lineTo(c, d); } g.stroke(); }
+    // Places such as the garage, and the GPS destination, sit above the roads with a small label.
+    for (const p of this.pois) { const [x, y] = at(p.x, p.z); if (x < -30 || y < -30 || x > w + 30 || y > h + 30) continue; if (p.kind === 'garage') { drawGarage(g, x, y, 22, ink('--cyan'), ink('--surface-raised'), ink('--ink'), ink('--bg')); g.font = `600 12px ${ink('--font-display')}`; g.textAlign = 'left'; g.lineJoin = 'round'; g.lineWidth = 4; g.strokeStyle = ink('--bg'); g.fillStyle = ink('--ink'); g.strokeText('Garage', x + 15, y + 1); g.fillText('Garage', x + 15, y + 1); } }
+    if (this.gps) { const [x, y] = at(this.gps.x, this.gps.z); if (x > -20 && y > -20 && x < w + 20 && y < h + 20) { drawDestination(g, x, y, 22, ink('--warning'), ink('--bg')); g.font = `600 12px ${ink('--font-display')}`; g.textAlign = 'left'; g.lineJoin = 'round'; g.lineWidth = 4; g.strokeStyle = ink('--bg'); g.fillStyle = ink('--warning'); g.strokeText('Destination', x + 15, y + 1); g.fillText('Destination', x + 15, y + 1); } }
+    g.textAlign = 'center'; const aim = this.keys ? { x: w / 2, y: h / 2 } : this.hover;
+    if (aim) { const { x, y } = aim; g.strokeStyle = ink('--bg'); g.lineWidth = 4; g.beginPath(); g.arc(x, y, 9, 0, Math.PI * 2); g.stroke(); g.strokeStyle = ink('--cyan'); g.lineWidth = 2; g.beginPath(); g.arc(x, y, 9, 0, Math.PI * 2); for (const [a, b, c, d] of [[x - 16, y, x - 5, y], [x + 5, y, x + 16, y], [x, y - 16, x, y - 5], [x, y + 5, x, y + 16]]) { g.moveTo(a, b); g.lineTo(c, d); } g.stroke(); }
     // Scale bar and north.
     const step = [100, 200, 500, 1000, 2000, 5000].find(m => m * v.k > 70) ?? 5000, len = step * v.k; g.strokeStyle = g.fillStyle = ink('--ink-muted'); g.lineWidth = 2; g.beginPath(); g.moveTo(16, h - 22); g.lineTo(16, h - 16); g.lineTo(16 + len, h - 16); g.lineTo(16 + len, h - 22); g.stroke();
     g.font = `500 12px ${ink('--font-mono')}`; g.fillText(step < 1000 ? `${step} m` : `${step / 1000} km`, 16 + len / 2, h - 30); g.fillText('N', w - 22, 36); g.beginPath(); g.moveTo(w - 22, 10); g.lineTo(w - 16, 25); g.lineTo(w - 28, 25); g.closePath(); g.fill();

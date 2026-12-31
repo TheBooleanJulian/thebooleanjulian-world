@@ -1,5 +1,6 @@
 import * as THREE from 'three';
 import type { Solids } from './solids.ts';
+import type { Knockables } from './knockables.ts';
 import { matt } from '../core/surface.ts';
 import { frameAt, LANE, lanesAt, MARGIN, type Strip } from '../roads/strip.ts';
 import { FANS, TUNNEL_H } from '../roads/chunk.ts';
@@ -66,7 +67,7 @@ interface Spot { exit: Turnoff; s: number; ahead: number; x: number; z: number; 
 
 /** Overhead gantries before each exit, built as the player comes near. */
 export class Signs {
-  readonly group = new THREE.Group(); solids: Solids | null = null;
+  readonly group = new THREE.Group(); solids: Solids | null = null; knockables: Knockables | null = null;
   private spots: Spot[] = []; private net: Network; private lit = 0.04;
   private steel = matt({ color: 0x8f969c }); private back = matt({ color: 0x6d7378 }); private unit = new THREE.BoxGeometry(1, 1, 1); private face = new THREE.PlaneGeometry(1, 1);
   constructor(net: Network) {
@@ -77,15 +78,18 @@ export class Signs {
     let built = 0;
     for (const o of this.spots) { const d = Math.hypot(o.x - x, o.z - z);
       if (!o.group && d < reach && built < 1) { built++; o.group = this.build(o); this.group.add(o.group); }
-      else if (o.group && d > reach * 1.3) { this.group.remove(o.group); this.solids?.drop(o); for (const m of o.boards) { m.map?.dispose(); m.dispose(); } o.boards = []; o.group = null; } }
+      else if (o.group && d > reach * 1.3) { this.group.remove(o.group); this.knockables?.drop(o); this.solids?.drop(o); for (const m of o.boards) { m.map?.dispose(); m.dispose(); } o.boards = []; o.group = null; } }
   }
   private build(o: Spot): THREE.Group {
     const g = new THREE.Group(), spot = this.place(o); if (!spot) return g;
     const { f, s, roof } = spot, e = o.exit; g.position.set(f.x, f.y, f.z); g.rotation.y = Math.atan2(-f.tx, -f.tz); // local +x is right of travel, +z faces oncoming drivers
     const box = (w: number, h: number, d: number, x: number, y: number, z: number, m: THREE.Material) => { const b = new THREE.Mesh(this.unit, m); b.scale.set(w, h, d); b.position.set(x, y, z); b.castShadow = true; g.add(b); };
     if (roof) { this.hang(g, o, f, s); return g; }
-    const l = -f.half - 0.55, r = f.half + 0.55;
-    for (const x of [l, r]) box(0.34, 8.6, 0.34, x, 3.7, 0, this.steel); this.solids?.set(o, [l, r].map(x => ({ x: f.x - f.tz * x, y: f.y - 0.6, z: f.z + f.tx * x, r: 0.2, tall: 8.6 })));
+    const l = -f.half - 0.55, r = f.half + 0.55, id = `sign:${Math.round(f.x * 10)}:${Math.round(f.z * 10)}`, posts = [l, r].map((x, i) => ({ x: f.x - f.tz * x, y: f.y - 0.6, z: f.z + f.tx * x, r: 0.2, tall: 8.6, key: `${id}:${i}` }));
+    for (const x of [l, r]) box(0.34, 8.6, 0.34, x, 3.7, 0, this.steel); this.solids?.set(o, posts);
+    const base = new THREE.Matrix4().compose(new THREE.Vector3(f.x, f.y, f.z), new THREE.Quaternion().setFromAxisAngle(new THREE.Vector3(0, 1, 0), Math.atan2(-f.tx, -f.tz)), new THREE.Vector3(1, 1, 1));
+    g.matrixAutoUpdate = false; g.matrix.copy(base); g.matrixWorldNeedsUpdate = true;
+    this.knockables?.register(o, [{ id, kind: 'sign', x: f.x, y: f.y, z: f.z, height: 8.6, radius: 0.3, posts, apply: motion => { g.matrix.multiplyMatrices(motion, base); g.matrixWorldNeedsUpdate = true; } }]);
     for (const y of [6.4, 7.9]) box(r - l, 0.2, 0.2, (l + r) / 2, y, 0, this.steel);
     for (let x = l + 1.2; x < r; x += 1.5) box(0.09, 1.5, 0.09, x, 7.15, 0, this.steel);
     const away = Math.max(100, Math.round((e.s - s) / 50) * 50), num = e.num ? `EXIT ${e.num}` : 'EXIT', all = lanesAt(st0(o), s), side = (e.side < 0 ? -1 : 1) as -1 | 1, out = all > 3 ? Math.min(2, lanesAt(e.to, Math.min(60, e.to.s[e.to.n - 1] / 2))) : 1;

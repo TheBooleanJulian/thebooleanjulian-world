@@ -18,7 +18,7 @@ export interface Stop { x: number; z: number; name: string; code: string; /** Wh
 export interface Deck { rail: boolean; wide: number; pts: [x: number, z: number, h: number][] }
 /** cover: what the land is, a cell of 8 m at a time: see LAND. */
 export interface Tile { streets: Street[]; buildings: Building[]; signals: Signal[]; stops: Stop[]; decks: Deck[]; cover: Uint8Array; boxes?: Box[]; /** Pieces that make up the finer buildings, by tools/build-parts.ts. */ parts?: Building[] }
-export const LAND = { grass: 0, water: 1, wood: 2, sand: 3, town: 4, works: 5, paved: 6 };
+export const LAND = { grass: 0, water: 1, wood: 2, sand: 3, town: 4, works: 5, paved: 6, /** By tools/build-parks.ts. */ park: 7 };
 
 class Out { private b = new Uint8Array(1 << 16); private n = 0; private words = new Map<string, number>(); readonly list: string[] = [];
   byte(v: number) { if (this.n === this.b.length) { const c = new Uint8Array(this.b.length * 2); c.set(this.b); this.b = c; } this.b[this.n++] = v; }
@@ -49,6 +49,13 @@ export function packTile(t: Tile): Uint8Array<ArrayBuffer> {
   return o.done();
 }
 export function unpackTile(b: Uint8Array): Tile { const g = unpacking(b); for (;;) { const r = g.next(); if (r.done) return r.value; } }
+/** Just the streets of a square, stopping before its buildings, signals, stops, decks, land and junctions. */
+export function unpackStreets(b: Uint8Array): Street[] {
+  const r = new In(b), run = (scale: number[]) => { const n = r.u(), was = scale.map(() => 0), out: number[][] = []; for (let i = 0; i < n; i++) out.push(scale.map((s, k) => (was[k] += r.i()) / s)); return out; };
+  const streets: Street[] = []; let last = 0;
+  for (let n = r.u(), i = 0; i < n; i++) { last += r.i(); const name = r.word(), f = r.u(); streets.push({ id: last, name, rank: f & 7, link: !!(f & 8), one: !!(f & 16), lit: f >> 5, pts: run([CM, CM, CM, 1, 1, 1]) as Street['pts'] }); }
+  return streets;
+}
 /** The same, a little at a time. */
 export function* unpacking(b: Uint8Array): Generator<void, Tile> {
   const r = new In(b), run = (scale: number[]) => { const n = r.u(), was = scale.map(() => 0), out: number[][] = []; for (let i = 0; i < n; i++) out.push(scale.map((s, k) => (was[k] += r.i()) / s)); return out; }; let last = 0;
