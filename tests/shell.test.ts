@@ -4,16 +4,16 @@ import { readFileSync } from 'node:fs';
 (globalThis as any).document ??= { createElement: () => ({ width: 0, height: 0, getContext: () => new Proxy({}, { get: () => () => {}, set: () => true }) }) };
 const THREE = await import('three'); const { CarModel } = await import('../src/vehicle/model.ts');
 import { PANEL_OFF, WHEEL_OFF } from '../src/vehicle/damage.ts';
-import { SHELLS } from '../src/vehicle/shell.ts';
+import { BODIES, FRAMES, SHELLS } from '../src/vehicle/shell.ts';
 import { signShape } from '../src/vehicle/sign.ts';
 import { TUNER } from '../src/vehicle/spec.ts';
-import { DESIGNS, pick, TAXI_MODELS, taxiPaint } from '../src/traffic/designs.ts';
+import { DESIGNS, pick, size, TAXI_MODELS, taxiPaint } from '../src/traffic/designs.ts';
 import { build } from '../src/traffic/bodies.ts';
 const { shellShape } = await import('../src/traffic/shells.ts'); const { Fleet } = await import('../src/traffic/fleet.ts');
 
 /** The shapes and names in the .glb, without its pictures, which Node can't open. */
 function shell(id = 'aldis') {
-  const f = readFileSync(new URL(`../public${SHELLS[id]?.url ?? `/models/${id}.glb`}`, import.meta.url)), n = f.readUInt32LE(12), j = JSON.parse(f.toString('utf8', 20, 20 + n)), bin = f.subarray(28 + n);
+  const f = readFileSync(new URL(`../public${BODIES[id]?.url ?? `/models/${id}.glb`}`, import.meta.url)), n = f.readUInt32LE(12), j = JSON.parse(f.toString('utf8', 20, 20 + n)), bin = f.subarray(28 + n);
   const read = (k: number) => { const a = j.accessors[k], v = j.bufferViews[a.bufferView], at = (v.byteOffset ?? 0) + (a.byteOffset ?? 0), size = a.type === 'VEC3' ? 3 : 1, out: number[] = []; assert.ok(!v.byteStride || v.byteStride === size * 4); for (let i = 0; i < a.count * size; i++) out.push(a.componentType === 5126 ? bin.readFloatLE(at + i * 4) : a.componentType === 5123 ? bin.readUInt16LE(at + i * 2) : bin.readUInt32LE(at + i * 4)); return out; };
   const mats = j.materials.map((m: { name: string }) => new THREE.MeshStandardMaterial({ name: m.name })), build = (k: number): InstanceType<typeof THREE.Object3D> => { const d = j.nodes[k], o = new THREE.Group(); o.name = d.name; if (d.translation) o.position.fromArray(d.translation);
     if (d.mesh !== undefined) for (const p of j.meshes[d.mesh].primitives) { const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(read(p.attributes.POSITION), 3)); g.setAttribute('normal', new THREE.Float32BufferAttribute(read(p.attributes.NORMAL), 3)); g.setIndex(read(p.indices)); o.add(new THREE.Mesh(g, mats[p.material])); } for (const c of d.children ?? []) o.add(build(c)); return o; };
@@ -77,9 +77,39 @@ for (const id of Object.keys(SHELLS)) test(`the ${id} body can be drawn as traff
 
 test('traffic changes to the Blender bodies as they arrive, the most common first, and keeps the drawn one where there is none', async () => {
   const fleet = new Fleet(4), asked: string[] = [], before = fleet.group.children.length; await fleet.wearAll(async id => { asked.push(id); if (id === 'wysh') throw new Error('offline'); return shell(id); }, async () => signShape(shell('taxi_sign')));
-  const weight = (id: string) => DESIGNS.find(d => d.id === id)!.weight; assert.deepEqual([...asked].sort(), Object.keys(SHELLS).sort()); for (let i = 1; i < asked.length; i++) assert.ok(weight(asked[i - 1]) >= weight(asked[i]));
-  const dropped = DESIGNS.filter(d => SHELLS[d.id] && d.id !== 'wysh' && build(d.body).ad && !SHELLS[d.id].ad).length; // a worn van body has no drawn advert to keep
+  const weight = (id: string) => DESIGNS.find(d => d.id === id)!.weight; assert.deepEqual([...asked].sort(), Object.keys(BODIES).sort()); for (let i = 1; i < asked.length; i++) assert.ok(weight(asked[i - 1]) >= weight(asked[i]));
+  const dropped = DESIGNS.filter(d => BODIES[d.id] && d.id !== 'wysh' && build(d.body).ad && !SHELLS[d.id]?.ad).length; // a worn van or lorry body has no drawn advert to keep
   assert.equal(fleet.group.children.length, before + asked.length - 1 - dropped, 'one more mesh each, for the plates');
+});
+
+const heavy = (id: string) => { const d = DESIGNS.find(d => d.id === id)!; return { d, s: shellShape(shell(id), FRAMES[id], d.body.type === 'rider' ? d.body : undefined).shape }; };
+for (const id of Object.keys(FRAMES)) test(`the ${id} body is the size of its design, stands in the middle of it, turns on its own axles and lights up at both ends`, () => {
+  const { d, s } = heavy(id), b = d.body, { length, height } = size(d), rider = b.type === 'rider', all = new THREE.Box3(), tris = [s.paint, s.trim, s.tail, s.head].reduce((n, g) => n + g.attributes.position.count / 3, 0); assert.ok(tris > 700 && tris < 6000, `${tris} triangles`);
+  for (const g of [s.paint, s.trim, s.tail, s.head]) { assert.ok([...g.attributes.position.array, ...g.attributes.normal.array].every(Number.isFinite)); g.computeBoundingBox(); all.union(g.boundingBox!); }
+  assert.ok(Math.abs(all.max.z - all.min.z - length) < 0.35 /* a bus's mirrors reach ahead of it */, `${all.max.z - all.min.z} m long, not ${length}`); assert.ok(Math.abs(all.max.y - height) < 0.16, `${all.max.y} m tall, not ${height}`); assert.ok(all.min.y > -0.01 && all.min.y < 0.03, 'on the road'); assert.ok(Math.abs(all.max.z - length / 2) < 0.1, `its back is at ${all.max.z}`);
+  const h = s.trim.attributes.hub, hubs = new Set<number>(); for (let i = 0; i < h.count; i++) if (h.getX(i) > 0) { assert.ok(Math.abs(h.getX(i) - b.r) < 0.03, `a hub at ${h.getX(i)}`); hubs.add(+h.getY(i).toFixed(3)); }
+  const axles = b.type === 'car' ? [b.fo - length / 2, b.fo + b.wb - length / 2] : b.type === 'rider' ? [-b.wb / 2, b.wb / 2] : b.axles.map(a => a - length / 2), at = [...hubs].sort((m, n) => m - n); assert.equal(at.length, axles.length); at.forEach((z, k) => assert.ok(Math.abs(z - axles[k]) < 0.1, `an axle at ${z}, not ${axles[k]}`));
+  for (const [g, end] of [[s.head, -1], [s.tail, 1]] as const) { const c = g.boundingBox!.getCenter(new THREE.Vector3()); assert.ok(c.z * end > length * (rider ? 0.2 : 0.35), `lamps at ${c.z}`); } assert.ok(s.plate); assert.equal(s.paint.attributes.uv.count, s.paint.attributes.position.count);
+  assert.equal(!!s.sign, b.type === 'bus'); if (s.sign) { s.sign.computeBoundingBox(); const g = s.sign.boundingBox!; assert.ok(g.min.z < -length / 2 + 0.25 && g.min.z > -length / 2 - 0.05, `the front sign is at ${g.min.z}`); assert.ok(g.min.x < -1.2 && g.min.x > -1.32 && g.max.x < 0.9, 'the side sign is on the left, by the doors'); assert.ok(g.max.z > length / 2 - 0.2 && g.max.z < length / 2 + 0.05); }
+  assert.equal(!!FRAMES[id].mount, rider); assert.ok(!SHELLS[id], 'a car body or a frame, not both');
+});
+
+test('a police motorcycle or fire scooter has its rider on it, a hand on each grip', () => {
+  for (const id of Object.keys(FRAMES).filter(id => FRAMES[id].mount)) { const bare = shellShape(shell(id), { ...FRAMES[id], mount: undefined }, DESIGNS.find(d => d.id === id)!.body as never).shape, { s } = heavy(id), top = (g: InstanceType<typeof THREE.BufferGeometry>) => { g.computeBoundingBox(); return g.boundingBox!.max.y; };
+    assert.ok(top(bare.paint) < 1.2 && top(s.paint) > 1.6, 'a helmet'); const [x, y, z] = FRAMES[id].mount!.hand, near = (g: InstanceType<typeof THREE.BufferGeometry>, side: number) => { const p = g.attributes.position; let d = 9; for (let i = 0; i < p.count; i++) d = Math.min(d, Math.hypot(p.getX(i) - side * x, p.getY(i) - y, p.getZ(i) - z)); return d; };
+    for (const side of [-1, 1]) assert.ok(near(bare.trim, side) < 0.12, `${id}: the grip is ${near(bare.trim, side)} m from the hand`); }
+});
+
+test('a lorry, bus or motorcycle whose body never arrives, or arrives broken, keeps the drawn one, and the others still change', async () => {
+  const kinds = [...Object.keys(FRAMES)], stand = (id: string) => ({ id: 1, kind: { id: 'bus', slow: true }, model: DESIGNS.find(d => d.id === id)!, tint: 0.3, x: 0, y: 0, z: 0, yaw: 0, pitch: 0, roll: 0, vx: 0, vz: 0, speed: 0, accel: 0, length: 9, width: 2.5, signal: 0 }) as never, warn = console.warn; console.warn = () => {};
+  try { const fleet = new Fleet(4); await fleet.wearAll(async id => { if (id === 'k9') throw new Error('offline'); if (id === 'cpl60') return new THREE.Group(); return shell(id); }, async () => signShape(shell('taxi_sign')));
+    const paint = (id: string) => fleet.paintOf(stand(id)).getHex(); for (const id of kinds) { fleet.update([stand(id)], 0); assert.ok(fleet.group.children.some(o => o.visible && (o as { count?: number }).count === 1), id); }
+    assert.equal(paint('b12'), 0xffffff, 'the livery is in the picture'); assert.notEqual(paint('k9'), 0xffffff, 'the drawn bus is still green'); assert.notEqual(paint('cpl60'), 0xffffff); } finally { console.warn = warn; }
+});
+
+test('the rare electric buses are met as often as their weight says, and carry public services', () => {
+  const buses = DESIGNS.filter(d => d.group === 'bus'), total = buses.reduce((n, d) => n + d.weight, 0); for (const id of ['b12', 'c6', 'lm312', 'k9']) { const d = buses.find(d => d.id === id)!; assert.ok(d.weight > 0 && !d.service && d.power === 'ev', id); assert.ok(d.body.type === 'bus' && !d.body.hire && !d.body.school && d.body.decks === 1);
+    let n = 0; for (let i = 0; i < 20000; i++) if (pick('bus', (i + 0.5) / 20000) === d) n++; assert.ok(n > 0 && Math.abs(n / 20000 - d.weight / total) < 0.001, `${id}: ${n}`); }
 });
 
 test('every taxi is a model we have, in the colours of its own fleets', () => {
