@@ -5,6 +5,7 @@ import { RAISED, ROOFED, SUNK } from '../game/streets.ts';
 import { APRON, LINE, LINE_OFF, spotAt, ZEBRA } from '../game/junctions.ts';
 import type { Box } from '../game/mapfile.ts';
 import { GRASS } from './land.ts';
+import { drawPier, roadPiers } from './piers.ts';
 import { headroom, type Strip, type StripIndex } from './strip.ts';
 
 /** Part of a street: its pieces from sample `from` to sample `to`. */
@@ -117,10 +118,9 @@ export function buildStreets(runs: Run[], index: StripIndex, ox: number, oz: num
     for (const c of info.cross ?? []) if (c.s >= st.s[from] && (c.s < st.s[to] || to === last)) { const i = spotAt(st, c.s).i, reach = c.zebra ? ZEBRA / 2 + 1.2 : LINE_OFF + 0.6; strip(c.s - reach, c.s + reach, -reach, c.zebra ? 3 : 4, info.one ? st.half[i] : -st.half[i] + 0.6 + info.f[i] * 3.6, info.one ? 1 : 0); }
     if (info.one && !info.link && !info.inner && info.rank < 5) railing(st, from, to);
     // Decks, piers and roofs.
-    let pier = Math.ceil((st.s[from] + 1) / 28) * 28; for (let i = from; i < to; i++) { const j = i + 1, h = st.half[i] + 0.28, g = st.half[j] + 0.28, y = st.up[i];
-      if (y > RAISED && info.level[i] > 0) { quad(solid, at(i, h, -DECK), at(i, -h, -DECK), at(j, -g, -DECK), at(j, g, -DECK), 0.45);
-        if (st.s[j] > pier) { pier += 28; if (y > 3.4 && !index.at(st.x[i], st.z[i], 1.6).some(o => o.strip !== st && o.y < st.y[i] - 1.5)) { const foot = land.at(st.x[i], st.z[i]) - 0.4, wide = Math.min(1.6, h * 0.4), top = st.y[i] - DECK, p = (u: number, v: number, q: number): V => [st.x[i] - st.tz[i] * u * wide + st.tx[i] * v * 0.6 - ox, q, st.z[i] + st.tx[i] * u * wide + st.tz[i] * v * 0.6 - oz];
-          for (const [a, b, c, d] of [[-1, -1, 1, -1], [1, -1, 1, 1], [1, 1, -1, 1], [-1, 1, -1, -1]]) { quad(solid, p(c, d, foot), p(a, b, foot), p(a, b, top), p(c, d, top), 0.6); quad(solid, p(a, b, foot), p(c, d, foot), p(c, d, top), p(a, b, top), 0.6); } } } }
+    for (const p of roadPiers(st, index, 28, 3.4, DECK, i => info.level[i] > 0, from, to, wet)) drawPier((a, b, c, d, tone) => quad(solid, a, b, c, d, tone), p.at, p.x - ox, p.z - oz, p.tx, p.tz, p.top, (x, z) => land.at(x + ox, z + oz) - 0.4, Math.min(1.6, p.half * 0.4), 0.6, p.half);
+    for (let i = from; i < to; i++) { const j = i + 1, h = st.half[i] + 0.28, g = st.half[j] + 0.28, y = st.up[i];
+      if (y > RAISED && info.level[i] > 0) { quad(solid, at(i, h, -DECK), at(i, -h, -DECK), at(j, -g, -DECK), at(j, g, -DECK), 0.45); }
       if (st.flags[i] & FLAG.roof) { quad(solid, at(i, h, ROOF), at(i, -h, ROOF), at(j, -g, ROOF), at(j, g, ROOF), 0.5); quad(solid, at(i, -h, ROOF + 0.6), at(i, h, ROOF + 0.6), at(j, g, ROOF + 0.6), at(j, -g, ROOF + 0.6), 0.45); if (i % 2 === 0) for (const u of [-0.4, 0.4]) quad(glow, at(i, u * h + 0.15, ROOF - 0.05), at(i, u * h - 0.15, ROOF - 0.05), at(j, u * h - 0.15, ROOF - 0.05), at(j, u * h + 0.15, ROOF - 0.05), 1);
         for (const [k, flip] of [[i, 0], [j, 1]] as const) if (!(st.flags[flip ? j : Math.max(0, i - 1)] & FLAG.roof) || (i === 0 && !flip && st.up[0] > ROOFED + 1)) { const w = st.half[k] + 0.4, q: [V, V, V, V] = [at(k, -w, ROOF), at(k, w, ROOF), at(k, w, ROOF + 1.2), at(k, -w, ROOF + 1.2)]; if (flip) quad(solid, q[1], q[0], q[3], q[2], 0.72); else quad(solid, q[0], q[1], q[2], q[3], 0.72); } } }
   }

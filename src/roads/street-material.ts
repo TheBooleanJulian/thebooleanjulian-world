@@ -23,13 +23,15 @@ float dashes(float s, float every, float on) { float f = fwidth(s), d = mod(s, e
 float soaked = 0.0, deep = 0.0;
 {
   float x = vAt.x, s = vAt.y, half0 = vLane.z, f = floor(vLane.x + 0.5), b = floor(vLane.y + 0.5), rank = vLane.w, left = x + half0 - 0.6, px = fwidth(vLand.x) + fwidth(vLand.y), near = 1.0 - smoothstep(0.012, 0.05, px);
-  float middle = f * 3.6, k = floor(left / 3.6 + 0.5), inLane = step(0.0, left) * step(left, (f + b) * 3.6), across = abs(fract(left / 3.6) - 0.5), clean = 1.0 - smoothstep(0.25, 0.75, vJoin.x);
+  float middle = vLane.x * 3.6, k = floor((left - middle) / 3.6 + 0.5), inLane = step(0.0, left) * step(left, (vLane.x + vLane.y) * 3.6), across = abs(fract((left - middle) / 3.6) - 0.5), clean = 1.0 - smoothstep(0.25, 0.75, vJoin.x);
   float wear = fbm(vLand * 0.16), grit = vnoise(vLand * 26.0) * 0.6 + vnoise(vLand * 11.0) * 0.4, patchy = step(0.8, vnoise(floor(vLand / vec2(7.0, 11.0)) * 3.7)) * 0.6;
   diffuseColor.rgb *= 0.82 + 0.36 * wear; diffuseColor.rgb *= 1.0 + near * (grit - 0.5) * 0.45; diffuseColor.rgb *= 1.0 - 0.12 * patchy;
   diffuseColor.rgb *= 1.0 - clean * inLane * 0.12 * smoothstep(0.13, 0.0, abs(across - 0.23));
   // White: solid down the middle of a busy two-way road, broken on a quiet one; broken between lanes. Yellow: two lines by each kerb.
   float white = 0.0; if (b > 0.5 && rank < 5.5) white = f + b > 2.5 ? max(line(left, middle - 0.11, 0.1), line(left, middle + 0.11, 0.1)) : line(left, middle, 0.12) * dashes(s, 6.0, 2.0);
-  if (k > 0.5 && k < f + b - 0.5 && (b < 0.5 || abs(k - f) > 0.5)) white = max(white, line(left, k * 3.6, 0.12) * dashes(s, 9.0, 3.0));
+  // Lanes are counted from the line between the two ways, or the right edge of a one-way street. The line is worked out for every spot, not inside an if: fwidth in a branch that
+  // only some of four neighbouring pixels take is undefined, and drew a dotted line down the middle of the outer lanes.
+  float between = line(left - middle, k * 3.6, 0.12) * dashes(s, 9.0, 3.0); white = max(white, between * step(0.5, abs(k)) * step(0.5 - f, k) * step(k, b - 0.5));
   float mine = step(left, middle), stopB = vJoin.z, stopA = vJoin.y; white = max(white, inLane * mine * line(stopB, 0.0, 0.35)); if (b > 0.5) white = max(white, inLane * (1.0 - mine) * line(stopA, 0.0, 0.35));
   if (b < 0.5) white *= step(-0.3, stopB); // no lane lines past the stop line
   float yellow = rank < 4.5 ? max(line(abs(x), half0 - 0.18, 0.07), line(abs(x), half0 - 0.36, 0.07)) : 0.0;

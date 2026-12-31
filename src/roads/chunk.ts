@@ -1,6 +1,7 @@
 import { FLAG } from '../game/netfile.ts';
 import { GRASS } from './land.ts';
 import { lerp } from './line.ts';
+import { drawPier, roadPiers } from './piers.ts';
 import { headroom, LANE, MARGIN, SHOULDER, type Strip, type StripIndex } from './strip.ts';
 
 export interface Mesh { pos: number[]; nor: number[]; idx: number[]; uv: number[]; extra: number[]; mark: number[] }
@@ -11,6 +12,7 @@ export interface ChunkData { ref: ChunkRef; road: Mesh; solid: Mesh; glow: Mesh;
 
 const SAMPLES = 40, FENCE_H = 2.2, WALL_H = 0.95, WALL_T = 0.35, DECK = 1.2, TUNNEL_H = 5.6, BLOCK_H = 3.2;
 export { TUNNEL_H };
+const PIERS = 36; // metres between them
 export const FLYOVER = 3.2; // decks above this stand on piers; lower ones sit on an embankment
 
 export function chunksOf(strips: Strip[]): ChunkRef[] {
@@ -72,6 +74,7 @@ export function buildChunk(ref: ChunkRef, index: StripIndex, wet?: (x: number, z
     let lo = 0, hi = 1; for (let k = 0; k < 5; k++) { const m = (lo + hi) / 2; if (!open(m) === a) lo = m; else hi = m; } // where it changes from walled to open, or back
     return a ? [0, Math.max(0.05, (lo + hi) / 2)] : [Math.min(0.95, (lo + hi) / 2), 1];
   };
+  for (const p of roadPiers(st, index, PIERS, FLYOVER, DECK, i => !(st.flags[i] & FLAG.roof), from, to, wet)) drawPier((a, b, c, d, tone) => quad(solid, a, b, c, d, tone), p.at, p.x - ref.x, p.z - ref.z, p.tx, p.tz, p.top, (x, z) => st.land.at(x + ref.x, z + ref.z) - 0.5, 1.3, 0.7, p.half);
   const over = (i: number, side: number) => [5, 16].some(o => { const p = at(i, (st.half[i] + o) * side, 0); return wet!(p[0] + ref.x, p[2] + ref.z); });
   for (let i = from; i < to; i++) {
     const j = i + 1, roofed = (k: number) => k >= 0 && k < st.n - 1 && !!(st.flags[k] & FLAG.roof), tunnel = roofed(i), either = st.flags[i] | st.flags[j], high = st.up[i] > FLYOVER || (!tunnel && !!(st.flags[i] & FLAG.deck));
@@ -121,13 +124,6 @@ export function buildChunk(ref: ChunkRef, index: StripIndex, wet?: (x: number, z
     }
     const h = st.half[i], g = st.half[j];
     if (high) quad(solid, at(i, h, -DECK), at(i, -h, -DECK), at(j, -g, -DECK), at(j, g, -DECK), 0.45);
-    if (st.up[i] > FLYOVER && i % 8 === 0 && !index.at(st.x[i], st.z[i], 3).some(o => o.y < st.y[i] - 1)) {
-      const foot = st.land.at(st.x[i], st.z[i]) - 0.5; for (const [a, b, c, d] of [[-1, -1, 1, -1], [1, -1, 1, 1], [1, 1, -1, 1], [-1, 1, -1, -1]]) {
-        const p = (u: number, v: number, y: number): V => [st.x[i] - st.tz[i] * u * 1.3 + st.tx[i] * v * 0.7 - ref.x, y, st.z[i] + st.tx[i] * u * 1.3 + st.tz[i] * v * 0.7 - ref.z];
-        const f = [p(a, b, foot), p(c, d, foot), p(c, d, st.y[i] - DECK), p(a, b, st.y[i] - DECK)];
-        quad(solid, f[1], f[0], f[3], f[2], 0.6); quad(solid, f[0], f[1], f[2], f[3], 0.6);
-      }
-    }
     if (tunnel) {
       const T = TUNNEL_H;
       quad(solid, at(i, h, T), at(i, -h, T), at(j, -g, T), at(j, g, T), 0.24);
