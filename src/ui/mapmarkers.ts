@@ -31,3 +31,10 @@ export function rimPoint(x: number, y: number, cx: number, cy: number, radius: n
   const dx = x - cx, dy = y - cy, d = Math.hypot(dx, dy) || 1;
   return d <= radius ? [x, y] : [cx + (dx / d) * radius, cy + (dy / d) * radius];
 }
+
+/** Slides a marker round the middle (c, c) until it is `gap` from the N at (nx, ny), so neither covers the other. */
+export function clearOf(x: number, y: number, nx: number, ny: number, c: number, gap: number): [number, number] {
+  if (Math.hypot(x - nx, y - ny) >= gap) return [x, y];
+  const r = Math.hypot(nx - c, ny - c) || 1, n = Math.atan2(ny - c, nx - c), side = Math.sin(Math.atan2(y - c, x - c) - n) < 0 ? -1 : 1, a = n + side * 2 * Math.asin(Math.min(1, gap / (2 * r)));
+  return [c + Math.cos(a) * r, c + Math.sin(a) * r];
+}

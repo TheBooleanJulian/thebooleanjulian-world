@@ -2,7 +2,7 @@ import type { Spot } from '../game/checks.ts';
 import type { Listener, Square } from '../game/island.ts';
 import { ACROSS, LAND, SQUARE } from '../game/mapfile.ts';
 import type { Network } from '../game/network.ts';
-import { drawDestination, drawGarage, rimPoint, type MapPoi, type MapRoute } from './mapmarkers.ts';
+import { drawDestination, drawGarage, clearOf, rimPoint, type MapPoi, type MapRoute } from './mapmarkers.ts';
 
 const CELL = 1000;
 export class Minimap implements Listener {
@@ -53,9 +53,10 @@ export class Minimap implements Listener {
       for (const o of this.others) { if (!o.name || !(Math.abs(o.x - x) < 900 && Math.abs(o.z - z) < 900)) continue; const a = (o.x - x) * k, b = (o.z - z) * k, px = size / 2 + a * c - b * s, py = size * 0.62 + a * s + b * c - 32 * k; if (Math.hypot(px - size / 2, py - size / 2) > size / 2 - 8 * dpr) continue; g.strokeText(o.name, px, py); g.fillText(o.name, px, py); } }
     // Places and the GPS destination stay upright, and ride the rim when they are out of reach.
     { const c = Math.cos(yaw), s = Math.sin(yaw), at = (wx: number, wz: number): [number, number] => { const a = (wx - x) / 1300 * css, b = (wz - z) / 1300 * css; return [css / 2 + a * c - b * s, css * 0.62 + a * s + b * c]; }, icon = Math.max(14, Math.min(22, css * 0.16));
+      const mark = (wx: number, wz: number) => clearOf(...rimPoint(...at(wx, wz), css / 2, css / 2, css / 2 - 12), css / 2 + Math.sin(yaw) * r / dpr, css / 2 - Math.cos(yaw) * r / dpr, css / 2, icon / 2 + 7);
       g.setTransform(dpr, 0, 0, dpr, 0, 0);
-      for (const p of this.pois) { const [px, py] = rimPoint(...at(p.x, p.z), css / 2, css / 2, css / 2 - 12); if (p.kind === 'garage') drawGarage(g, px, py, icon, this.accent, this.surface, this.light, this.bg); }
-      if (this.gps) { const [px, py] = rimPoint(...at(this.gps.x, this.gps.z), css / 2, css / 2, css / 2 - 12); drawDestination(g, px, py, Math.max(16, icon), this.gold, this.bg); }
+      for (const p of this.pois) { const [px, py] = mark(p.x, p.z); if (p.kind === 'garage') drawGarage(g, px, py, icon, this.accent, this.surface, this.light, this.bg); }
+      if (this.gps) { const [px, py] = mark(this.gps.x, this.gps.z); drawDestination(g, px, py, Math.max(16, icon), this.gold, this.bg); }
     }
     // North rides round the rim, because the map turns with the car.
     g.setTransform(1, 0, 0, 1, 0, 0); g.fillStyle = '#e8ecff'; g.font = `700 ${13 * dpr}px 'Chakra Petch', sans-serif`; g.textAlign = 'center'; g.textBaseline = 'middle'; g.fillText('N', size / 2 + Math.sin(yaw) * r, size / 2 - Math.cos(yaw) * r);
