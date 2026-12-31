@@ -54,7 +54,7 @@ test('the Kross body fits its own size, with its mirrors at its own windows and 
 
 for (const id of Object.keys(SHELLS)) test(`the ${id} body is the size of its design, lights up, loses its panels and mends`, () => {
   const { L, W, H, wb, r } = DESIGNS.find(d => d.id === id)!.body as { L: number; W: number; H: number; wb: number; r: number }, spec = { ...TUNER, wheelbase: wb, wheelRadius: r, body: { width: W, height: H, length: L } }, car = new CarModel(spec), up = spec.cgHeight; car.wear(shell(id), SHELLS[id]);
-  const b = span(car), long = b.max.z - b.min.z, shut = seen(car); assert.ok(Math.abs(long - L) < 0.08, `${long} m long, not ${L}`); const kit = SHELLS[id].painted ? 0.2 : 0.1; /* a light bar or a roof rack stands above the design's own height */ assert.ok(b.max.y + up > H - 0.03 && b.max.y + up < H + kit, `${b.max.y + up} m tall, not ${H}`); assert.ok(b.min.y + up > 0.02);
+  const b = span(car), long = b.max.z - b.min.z, shut = seen(car); assert.ok(Math.abs(long - L) < 0.08, `${long} m long, not ${L}`); assert.ok(b.max.y + up > H - 0.03 && b.max.y + up < H + 0.1, `${b.max.y + up} m tall, not ${H}`); assert.ok(b.min.y + up > 0.02);
   const red = new Set<unknown>(); car.group.traverse(o => { const m = (o as any).material; if (m?.name === 'Taillights') red.add(m); }); assert.equal(red.size, 0, 'every tail lamp shares the one the brakes light');
   for (const [k, m] of car.mirrors.entries()) assert.ok(Math.sign(m.at.x) === (k ? 1 : -1) && m.at.y + up > 0.85 && m.at.y + up < H - 0.2, `mirror at ${m.at.toArray()}`);
   for (const k of [0, 1] as const) { assert.ok(car.knockLid(k, WHEEL_OFF)); assert.ok(car.shed(k)!.size.x > 1.4); }
