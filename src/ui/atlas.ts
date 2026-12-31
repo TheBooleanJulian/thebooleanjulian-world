@@ -23,8 +23,10 @@ export class Atlas {
   checks: Spot[] = []; picked: Spot | null = null;
   /** Called when a spot is tapped on the map. */
   onPick: (s: Spot | null) => void = () => {};
-  /** Called with a place in map metres when the map itself is tapped, away from a pin. */
-  onMapClick: (x: number, z: number) => void = () => {};
+  /** Called with a place in map metres when the map itself is tapped, away from a pin. `reach` is how many metres a fingertip covers at this zoom. */
+  onMapClick: (x: number, z: number, reach: number) => void = () => {};
+  /** With the keyboard, the arrows move the map under a pointer in the middle and Enter picks the place there. */
+  private keys = false;
   private moved = 0;
   private touches = new Map<number, { x: number; y: number }>();
   /** Where a mouse is over the map. The map draws its own pointer there, so it can never be lost against the roads. */
@@ -46,7 +48,7 @@ export class Atlas {
     for (const s of net.strips) s.parts.forEach((p, k) => { if (!/-[NE]$/.test(p.id)) return; const end = s.parts[k + 1]?.at ?? s.n - 1; for (const q of end - p.at > 3500 ? [0.15, 0.5, 0.85] : [0.5]) { const i = Math.floor(p.at + (end - p.at) * q); this.labels.push({ x: s.x[i], z: s.z[i], text: p.road === 'LBR' ? 'Lornie–Braddell' : p.road, road: true }); } });
     for (const e of net.exits) if (e.strip.kind === 'carriageway') { const f = frameAt(e.strip, e.s); this.labels.push({ x: f.x, z: f.z, text: `${e.num ? `${e.num} ` : ''}${e.lines[0]}`, road: false }); }
     canvas.addEventListener('wheel', e => { e.preventDefault(); this.zoom(Math.exp(-e.deltaY * 0.0015), e.offsetX, e.offsetY); }, { passive: false });
-    canvas.addEventListener('pointerdown', e => { canvas.setPointerCapture(e.pointerId); this.touches.set(e.pointerId, { x: e.offsetX, y: e.offsetY }); canvas.classList.add('dragging'); this.moved = 0; });
+    canvas.addEventListener('pointerdown', e => { canvas.setPointerCapture(e.pointerId); this.touches.set(e.pointerId, { x: e.offsetX, y: e.offsetY }); canvas.classList.add('dragging'); this.moved = this.touches.size > 1 ? 99 : 0; /* a pinch is never a tap */ if (this.keys) { this.keys = false; this.draw(); } });
     canvas.addEventListener('pointermove', e => { if (e.pointerType !== 'mouse') return; this.hover = { x: e.offsetX, y: e.offsetY }; if (!this.touches.size) this.draw(); });
     canvas.addEventListener('pointerleave', () => { this.hover = null; this.draw(); });
     canvas.addEventListener('pointermove', e => {
@@ -60,13 +62,22 @@ export class Atlas {
       // A tap, not a drag: pick the pin under it, or send the place on the map to the game.
       if (n === 'pointerup' && one && this.moved < 8) { const v = this.view, w = canvas.clientWidth / 2, h = canvas.clientHeight / 2; let best: Spot | null = null, d = 22;
         for (const c of this.checks) { const e2 = Math.hypot((c.x - v.x) * v.k + w - e.offsetX, (c.z - v.z) * v.k + h - e.offsetY); if (e2 < d) { d = e2; best = c; } }
-        if (best) { this.pick(best); this.onPick(best); } else { if (this.checks.length) { this.pick(null); this.onPick(null); } this.onMapClick(v.x + (e.offsetX - w) / v.k, v.z + (e.offsetY - h) / v.k); } } });
+        if (best) { this.pick(best); this.onPick(best); } else { if (this.checks.length) { this.pick(null); this.onPick(null); } this.onMapClick(v.x + (e.offsetX - w) / v.k, v.z + (e.offsetY - h) / v.k, 22 / v.k); } } });
+    canvas.addEventListener('keydown', e => {
+      const pan = ({ ArrowLeft: [-1, 0], ArrowRight: [1, 0], ArrowUp: [0, -1], ArrowDown: [0, 1] } as Record<string, [number, number]>)[e.key], zoom = e.key === '+' || e.key === '=' ? 1.6 : e.key === '-' ? 1 / 1.6 : 0, pick = e.key === 'Enter' || e.key === ' ';
+      if (e.ctrlKey || e.metaKey || e.altKey || (!pan && !zoom && !pick)) return; e.preventDefault(); e.stopPropagation();
+      // The first key only shows the pointer, at the player, so Enter can't pick a place nobody has seen.
+      if (!this.keys) { this.keys = true; this.hover = null; this.centreOnMe(); if (!pan) return; }
+      if (pan) { const by = (e.shiftKey ? 120 : 30) / this.view.k; this.view.x += pan[0] * by; this.view.z += pan[1] * by; this.draw(); } else if (zoom) this.zoomBy(zoom); else if (!e.repeat) this.onMapClick(this.view.x, this.view.z, 22 / this.view.k);
+    });
     addEventListener('resize', () => { if (canvas.clientWidth) this.whole(); });
   }
   /** Call once the canvas is on screen. */
-  show(x: number, z: number, yaw: number) { this.me = { x, z, yaw }; this.touches.clear(); this.hover = null; this.canvas.classList.remove('dragging'); this.whole(); }
+  show(x: number, z: number, yaw: number) { this.me = { x, z, yaw }; this.touches.clear(); this.hover = null; this.keys = false; this.canvas.classList.remove('dragging'); this.whole(); }
   /** Highlights a spot and brings it into view. */
   pick(s: Spot | null, centre = false) { this.picked = s; if (s && centre) this.view = { x: s.x, z: s.z, k: Math.max(this.view.k, this.fit * 6) }; this.draw(); }
+  /** Draws again after something on the map has changed. */
+  refresh() { this.draw(); }
   whole() { const b = this.box, w = this.canvas.clientWidth, h = this.canvas.clientHeight; this.fit = Math.min((w - 80) / (b.x1 - b.x0), (h - 80) / (b.z1 - b.z0)); this.view = { x: (b.x0 + b.x1) / 2, z: (b.z0 + b.z1) / 2, k: this.fit }; this.draw(); }
   zoomBy(f: number) { this.zoom(f, this.canvas.clientWidth / 2, this.canvas.clientHeight / 2); }
   centreOnMe() { this.view = { x: this.me.x, z: this.me.z, k: Math.max(this.view.k, this.fit * 4) }; this.draw(); }
@@ -107,8 +118,9 @@ export class Atlas {
       g.fillStyle = ink('--on-accent'); g.font = `700 ${big ? 13 : 11}px ${ink('--font-mono')}`; g.fillText(String(c.n), x, y - r - 5); }
     // Places such as the garage, and the GPS destination, sit above the roads with a small label.
     for (const p of this.pois) { const [x, y] = at(p.x, p.z); if (x < -30 || y < -30 || x > w + 30 || y > h + 30) continue; if (p.kind === 'garage') { drawGarage(g, x, y, 22, ink('--cyan'), ink('--surface-raised'), ink('--ink'), ink('--bg')); g.font = `600 12px ${ink('--font-display')}`; g.textAlign = 'left'; g.lineJoin = 'round'; g.lineWidth = 4; g.strokeStyle = ink('--bg'); g.fillStyle = ink('--ink'); g.strokeText('Garage', x + 15, y + 1); g.fillText('Garage', x + 15, y + 1); } }
-    if (this.gps) { const [x, y] = at(this.gps.x, this.gps.z); if (x > -20 && y > -20 && x < w + 20 && y < h + 20) { drawDestination(g, x, y, 22, ink('--warning'), ink('--bg')); g.font = `600 12px ${ink('--font-display')}`; g.textAlign = 'left'; g.lineJoin = 'round'; g.lineWidth = 4; g.strokeStyle = ink('--bg'); g.fillStyle = ink('--warning'); g.strokeText('Destination', x + 15, y + 1); g.fillText('Destination', x + 15, y + 1); } g.textAlign = 'center'; }
-    if (this.hover) { const { x, y } = this.hover; g.strokeStyle = ink('--bg'); g.lineWidth = 4; g.beginPath(); g.arc(x, y, 9, 0, Math.PI * 2); g.stroke(); g.strokeStyle = ink('--cyan'); g.lineWidth = 2; g.beginPath(); g.arc(x, y, 9, 0, Math.PI * 2); for (const [a, b, c, d] of [[x - 16, y, x - 5, y], [x + 5, y, x + 16, y], [x, y - 16, x, y - 5], [x, y + 5, x, y + 16]]) { g.moveTo(a, b); g.lineTo(c, d); } g.stroke(); }
+    if (this.gps) { const [x, y] = at(this.gps.x, this.gps.z); if (x > -20 && y > -20 && x < w + 20 && y < h + 20) { drawDestination(g, x, y, 22, ink('--warning'), ink('--bg')); g.font = `600 12px ${ink('--font-display')}`; g.textAlign = 'left'; g.lineJoin = 'round'; g.lineWidth = 4; g.strokeStyle = ink('--bg'); g.fillStyle = ink('--warning'); g.strokeText('Destination', x + 15, y + 1); g.fillText('Destination', x + 15, y + 1); } }
+    g.textAlign = 'center'; const aim = this.keys ? { x: w / 2, y: h / 2 } : this.hover;
+    if (aim) { const { x, y } = aim; g.strokeStyle = ink('--bg'); g.lineWidth = 4; g.beginPath(); g.arc(x, y, 9, 0, Math.PI * 2); g.stroke(); g.strokeStyle = ink('--cyan'); g.lineWidth = 2; g.beginPath(); g.arc(x, y, 9, 0, Math.PI * 2); for (const [a, b, c, d] of [[x - 16, y, x - 5, y], [x + 5, y, x + 16, y], [x, y - 16, x, y - 5], [x, y + 5, x, y + 16]]) { g.moveTo(a, b); g.lineTo(c, d); } g.stroke(); }
     // Scale bar and north.
     const step = [100, 200, 500, 1000, 2000, 5000].find(m => m * v.k > 70) ?? 5000, len = step * v.k; g.strokeStyle = g.fillStyle = ink('--ink-muted'); g.lineWidth = 2; g.beginPath(); g.moveTo(16, h - 22); g.lineTo(16, h - 16); g.lineTo(16 + len, h - 16); g.lineTo(16 + len, h - 22); g.stroke();
     g.font = `500 12px ${ink('--font-mono')}`; g.fillText(step < 1000 ? `${step} m` : `${step / 1000} km`, 16 + len / 2, h - 30); g.fillText('N', w - 22, 36); g.beginPath(); g.moveTo(w - 22, 10); g.lineTo(w - 16, 25); g.lineTo(w - 28, 25); g.closePath(); g.fill();

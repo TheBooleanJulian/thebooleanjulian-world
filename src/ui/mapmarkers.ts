@@ -26,7 +26,7 @@ export function drawDestination(g: CanvasRenderingContext2D, x: number, y: numbe
   g.restore();
 }
 
-/** A thin ring or disc on the rim of the round minimap, pointing to a place out of view. */
+/** Where to draw a marker on the round minimap: its own place, or on the rim in its direction when it is out of view. */
 export function rimPoint(x: number, y: number, cx: number, cy: number, radius: number): [number, number] {
   const dx = x - cx, dy = y - cy, d = Math.hypot(dx, dy) || 1;
   return d <= radius ? [x, y] : [cx + (dx / d) * radius, cy + (dy / d) * radius];
