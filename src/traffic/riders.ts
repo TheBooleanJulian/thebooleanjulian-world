@@ -1,5 +1,6 @@
 import * as THREE from 'three';
 import type { P } from '../vehicle/shape.ts';
+import type { Mount } from '../vehicle/shell.ts';
 import { bare, box, cyl, onHub, plateQuad, slab, sort, TONES, type G, type RiderBody, type Shape, type Tone } from './bodies.ts';
 import { ankle, AXLE_Z, CRANK, knee, onLeg, PART, shank } from './pedals.ts';
 import { at, eased, egg, tube, tyre, type Station } from './round.ts';
@@ -9,8 +10,9 @@ const JACKET = 0x2a2d33, JEANS = 0x2f3e5c, SKIN = 0xb98a68, SHIRT = 0x5f7f9f, SH
 /**
  * Two wheels and a rider. Every style shares the same rounded parts (tyres, forks, mudguards, lamps, a jointed rider) and differs in its
  * bodywork: a tank and tail, a fairing, a step-through spine or a scooter's apron. fine: rounder tubes and small parts, for close up.
+ * mount: only the rider, seated on a motorcycle made in Blender.
  */
-export function riderShape(b: RiderBody, fine = false): Shape {
+export function riderShape(b: RiderBody, fine = false, mount?: Mount): Shape {
   const parts: { g: G; c: Tone }[] = [], plates: G[] = [], R = fine ? 10 : 5, K = fine ? 2 : 1, ES = fine ? 12 : 6;
   const put = (g: G | G[], c: Tone, hex?: number) => { for (const x of [g].flat()) parts.push({ g: bare(x, hex ?? (c === 'paint' || c === 'head' || c === 'tail' ? undefined : TONES[c as keyof typeof TONES])), c }); };
   const pipe = (list: Station[], c: Tone, hex?: number, square = 2, blunt = 0.7) => put(tube(list, R, K, square, blunt), c, hex), rod = (a: P, z: P, w: number, c: Tone = 'grey', hex?: number) => put(tube([at(...a, w), at(...z, w)], fine ? 7 : 4, 1, 2, 0.2), c, hex);
@@ -93,8 +95,9 @@ export function riderShape(b: RiderBody, fine = false): Shape {
   }
 
   // The rider: seated on the motorcycle or bicycle, standing on the e-scooter. Helmet in the bike's colour.
-  const lean = sport ? 0.75 : pedal ? 0.6 : st === 'naked' ? 0.3 : tall ? 0.12 : 0.08, coat = pedal || stand ? SHIRT : JACKET, bulk = pedal || stand ? 0.88 : 1;
-  const hip: P = stand ? [0, 0.98, 0.05] : [0, b.seat + 0.1, pedal ? rz - 0.42 : 0.18], sh: P = [0, hip[1] + Math.cos(lean) * 0.5, hip[2] - Math.sin(lean) * 0.5];
+  if (mount) parts.length = plates.length = 0;
+  const lean = mount ? mount.lean : sport ? 0.75 : pedal ? 0.6 : st === 'naked' ? 0.3 : tall ? 0.12 : 0.08, coat = pedal || stand ? SHIRT : JACKET, bulk = pedal || stand ? 0.88 : 1;
+  const hip: P = mount ? mount.hip : stand ? [0, 0.98, 0.05] : [0, b.seat + 0.1, pedal ? rz - 0.42 : 0.18], sh: P = [0, hip[1] + Math.cos(lean) * 0.5, hip[2] - Math.sin(lean) * 0.5];
   const up = (f: number, back = 0): P => [0, hip[1] + (sh[1] - hip[1]) * f + Math.sin(lean) * back, hip[2] + (sh[2] - hip[2]) * f + Math.cos(lean) * back], torso = (f: number, w: number, h: number, back = 0): Station => ({ p: up(f, back), w: w * bulk, h: h * bulk });
   pipe([torso(-0.12, 0.155, 0.12), torso(0.12, 0.16, 0.12, 0.01), torso(0.42, 0.155, 0.11, 0.025), torso(0.75, 0.185, 0.125, 0.02), torso(0.97, 0.165, 0.095, 0.01), torso(1.1, 0.07, 0.06)], 'grey', coat, 2.3, 0.4);
   const hy = sh[1] + 0.17, hzz = sh[2] - 0.045; rod(up(1.05), [0, hy - 0.05, hzz + 0.01], 0.052, 'grey', pedal || stand ? SKIN : coat);
@@ -107,7 +110,7 @@ export function riderShape(b: RiderBody, fine = false): Shape {
   }
   for (const q of [-1, 1]) {
     // Arms bend out and down at the elbow; gloves close round the grips.
-    const a: P = [q * 0.175 * bulk, sh[1] - 0.045, sh[2] + 0.01], h: P = [q * hw * 0.92, bars + 0.02, barZ + 0.06], e: P = [(a[0] + h[0]) / 2 + q * 0.055, (a[1] + h[1]) / 2 - 0.055, (a[2] + h[2]) / 2 + 0.03], bare2 = pedal || stand;
+    const a: P = [q * 0.175 * bulk, sh[1] - 0.045, sh[2] + 0.01], h: P = mount ? [q * mount.hand[0], mount.hand[1], mount.hand[2]] : [q * hw * 0.92, bars + 0.02, barZ + 0.06], e: P = [(a[0] + h[0]) / 2 + q * 0.055, (a[1] + h[1]) / 2 - 0.055, (a[2] + h[2]) / 2 + 0.03], bare2 = pedal || stand;
     pipe([at(...a, 0.068 * bulk), at((a[0] + e[0]) / 2, (a[1] + e[1]) / 2, (a[2] + e[2]) / 2, 0.058 * bulk), at(...e, 0.05 * bulk)], 'grey', coat); pipe([at(...e, 0.05 * bulk), at((h[0] * 2 + e[0]) / 3, (h[1] * 2 + e[1]) / 3, (h[2] * 2 + e[2]) / 3, 0.04 * bulk), at(...h, 0.032)], 'grey', bare2 ? SKIN : coat);
     put(egg(0.045, 0.034, 0.05, h[0], h[1] - 0.005, h[2] - 0.02, ES), 'black', bare2 ? SKIN : TONES.black);
     if (stand) { const f = q > 0 ? -0.12 : 0.1; pipe([at(q * 0.085, hip[1] + 0.02, hip[2], 0.085, 0.1), at(q * 0.095, 0.72, hip[2] - 0.02 + f * 0.4, 0.075, 0.082), at(q * 0.075, 0.55, 0.0 + f * 0.8, 0.058), at(q * 0.07, 0.4, 0.02 + f, 0.055), at(q * 0.065, 0.24, 0.02 + f, 0.04)], 'grey', JEANS); pipe([at(q * 0.065, 0.235, 0.06 + f, 0.036, 0.032), at(q * 0.07, 0.225, -0.06 + f, 0.042, 0.028), at(q * 0.072, 0.215, -0.13 + f, 0.036, 0.018)], 'black', SHOE); }
@@ -115,7 +118,7 @@ export function riderShape(b: RiderBody, fine = false): Shape {
       const H: [number, number] = [hip[1] - 0.01, hip[2]], half = shank(H, r), F = ankle(r, q), k = knee(H, F, half), leg = (from: number, part: number) => { for (const p of parts.slice(from)) onLeg(p.g, part, q, r, H); }, x = q * 0.11, a = parts.length;
       pipe([at(q * 0.085, H[0], H[1], 0.09, 0.093), at(q * 0.1, (H[0] + k[0]) / 2, (H[1] + k[1]) / 2, 0.076, 0.078), at(x, ...k, 0.058)], 'grey', JEANS); leg(a, PART.thigh); const c = parts.length; pipe([at(x, ...k, 0.058), at(x, (k[0] * 2 + F[0]) / 3, (k[1] * 2 + F[1]) / 3 + 0.02, 0.056), at(q * 0.12, F[0] + 0.02, F[1], 0.04)], 'grey', JEANS); leg(c, PART.shin);
       const d = parts.length; pipe([at(q * 0.12, F[0] - 0.01, F[1] + 0.025, 0.04, 0.043), at(q * 0.12, F[0] - 0.035, F[1] - 0.06, 0.044, 0.032), at(q * 0.12, F[0] - 0.045, F[1] - 0.14, 0.037, 0.02)], 'black', SHOE); leg(d, PART.foot); }
-    else { const knee: P = [q * (scoot ? 0.15 : 0.2), b.seat + (scoot ? 0.08 : 0.03), hip[2] - 0.4], foot: P = [q * (scoot ? 0.13 : 0.18), scoot ? r + 0.07 : r + 0.09, hip[2] - (scoot ? 0.42 : 0.24)];
+    else { const knee: P = mount ? [q * mount.knee[0], mount.knee[1], mount.knee[2]] : [q * (scoot ? 0.15 : 0.2), b.seat + (scoot ? 0.08 : 0.03), hip[2] - 0.4], foot: P = mount ? [q * mount.foot[0], mount.foot[1], mount.foot[2]] : [q * (scoot ? 0.13 : 0.18), scoot ? r + 0.07 : r + 0.09, hip[2] - (scoot ? 0.42 : 0.24)];
       pipe([at(q * 0.085, hip[1] - 0.01, hip[2], 0.092, 0.095), at((q * 0.085 + knee[0]) / 2 + q * 0.01, (hip[1] + knee[1]) / 2 + 0.01, (hip[2] + knee[2]) / 2, 0.08, 0.082), at(...knee, 0.06)], 'grey', JEANS); pipe([at(...knee, 0.06), at((knee[0] + foot[0]) / 2, (knee[1] + foot[1]) / 2, (knee[2] + foot[2]) / 2 + 0.035, 0.057), at(foot[0], foot[1] + 0.05, foot[2] + 0.02, 0.043)], 'grey', JEANS);
       pipe([at(foot[0], foot[1] + 0.03, foot[2] + 0.04, 0.042, 0.045), at(foot[0], foot[1], foot[2] - 0.05, 0.045, 0.034), at(foot[0], foot[1] - 0.008, foot[2] - 0.14, 0.038, 0.022)], 'black', SHOE); }
   }

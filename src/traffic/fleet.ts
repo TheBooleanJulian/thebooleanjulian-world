@@ -10,7 +10,7 @@ import { OFF, SIGNS } from './services.ts';
 import { NUMBER } from './buses.ts';
 import { pool } from '../core/glow.ts';
 import { RICH, snowy } from '../core/surface.ts';
-import { loadShell, SHELLS } from '../vehicle/shell.ts';
+import { BODIES, FRAMES, loadShell, SHELLS } from '../vehicle/shell.ts';
 import { shellShape } from './shells.ts';
 import { loadSign, taxiWord, type SignShape } from '../vehicle/sign.ts';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
@@ -173,7 +173,7 @@ export class Fleet {
   /** Fetches the Blender bodies (../vehicle/shell.ts), the most common on the roads first. Each model changes to its own as it arrives, and keeps the drawn one if it can't be had. */
   async wearAll(load: (id: string) => Promise<THREE.Object3D> = loadShell, sign: () => Promise<SignShape> = loadSign) {
     void sign().then(s => this.wearSign(s)).catch(e => console.warn('Taxis keep their plain sign', e));
-    for (const d of [...this.sets.keys()].filter(d => SHELLS[d.id]).sort((a, b) => b.weight - a.weight)) try { this.wear(d, await load(d.id)); } catch (e) { console.warn(`${d.name} keeps its drawn body`, e); }
+    for (const d of [...this.sets.keys()].filter(d => BODIES[d.id]).sort((a, b) => b.weight - a.weight)) try { this.wear(d, await load(d.id)); } catch (e) { console.warn(`${d.name} keeps its drawn body`, e); }
   }
   /** Puts the sign made in Blender on every taxi: lit at the front only. */
   private seated = false;
@@ -183,8 +183,8 @@ export class Fleet {
   }
   /** Draws every vehicle of a model from its Blender body from now on. */
   wear(d: Design, scene: THREE.Object3D) {
-    const set = this.sets.get(d); if (!set || set.worn) return; const { shape, map, roof } = shellShape(scene), old = [set.far, set.near], ad = SHELLS[d.id]?.ad; if (ad) shape.ad = advert(...ad);
-    set.far = this.kit(shape, set.far.paint.instanceMatrix.count, map); set.near = null; set.worn = true; set.roof = roof; this.wanted.delete(d);
+    const set = this.sets.get(d); if (!set || set.worn) return; const frame = FRAMES[d.id], { shape, map, roof } = shellShape(scene, frame, d.body.type === 'rider' ? d.body : undefined), old = [set.far, set.near], ad = SHELLS[d.id]?.ad; if (ad) shape.ad = advert(...ad);
+    if (frame) set.tints = [new THREE.Color(0xffffff)]; /* its paint is in its picture; the design's own colours are for the drawn body */ set.far = this.kit(shape, set.far.paint.instanceMatrix.count, map); set.near = null; set.worn = true; set.roof = roof; this.wanted.delete(d);
     for (const k of old) for (const m of k?.meshes ?? []) { this.group.remove(m); m.geometry.dispose(); m.dispose(); }
   }
   /** A vehicle's body colour. */
@@ -219,11 +219,11 @@ export class Fleet {
       this.shade.setMatrixAt(all++, m.compose(v.set(x, a.y + 0.03, z), q, s.set(a.width * 1.45, 1, a.length * 1.25)));
       if ((a.lit ?? on) && !small && (a.signal || a.loose || a.hazard)) for (const side of a.loose || a.hazard ? [-1, 1] : [a.signal]) for (const end of [-1, 1]) {
         // A glow on the lamp cluster itself, at that model's own lamp height, facing the camera and pulled in with a crushed end. end: -1 front, 1 back.
-        const f = set.worn ? SHELLS[a.model.id] : null, [out, high] = f ? (end < 0 ? f.front : f.rear) : cluster(a.model, end), r = side * out * flat, d = end * (a.length / 2 - 0.05 - (end < 0 ? dn?.front ?? 0 : dn?.rear ?? 0)) * flat; seat.set(x - fz * r - fx * d, a.y + high * sq - Math.sin(a.pitch) * d, z + fx * r - fz * d);
+        const f = set.worn ? BODIES[a.model.id] : null, [out, high] = f ? (end < 0 ? f.front : f.rear) : cluster(a.model, end), r = side * out * flat, d = end * (a.length / 2 - 0.05 - (end < 0 ? dn?.front ?? 0 : dn?.rear ?? 0)) * flat; seat.set(x - fz * r - fx * d, a.y + high * sq - Math.sin(a.pitch) * d, z + fx * r - fz * d);
         look.lookAt(to, seat, up); q2.setFromRotationMatrix(look); this.blink.setMatrixAt(blinks++, m.compose(seat, q2, s.set(0.42 * flat, 0.34 * sq, 1))); }
       // High beams flashed: a glare disc at each headlamp facing the camera, and a long bright pool on the road ahead.
       const flashing = !!a.beams || !!a.flash && isOn(a.flash.pattern, clock - a.flash.at); if (a.flash && clock - a.flash.at > 6) a.flash = undefined;
-      if (flashing && eye) { const lamps = small ? [0] : [-1, 1], y = a.y + ((a.kind.slow ? 1.0 : 0.72) + (set.worn ? SHELLS[a.model.id].lamps : 0)) * sq; for (const side of lamps) { if (glares >= this.glare.instanceMatrix.count) break; const r = side * (a.width / 2 - 0.32) * flat, d = (a.length / 2 + 0.05) * flat; seat.set(x - fz * r + fx * d, y, z + fx * r + fz * d);
+      if (flashing && eye) { const lamps = small ? [0] : [-1, 1], y = a.y + ((a.kind.slow ? 1.0 : 0.72) + (set.worn ? BODIES[a.model.id].lamps : 0)) * sq; for (const side of lamps) { if (glares >= this.glare.instanceMatrix.count) break; const r = side * (a.width / 2 - 0.32) * flat, d = (a.length / 2 + 0.05) * flat; seat.set(x - fz * r + fx * d, y, z + fx * r + fz * d);
         look.lookAt(to, seat, up); q2.setFromRotationMatrix(look); const k = 0.9 + 0.6 * Math.min(1, Math.hypot(seat.x - to.x, seat.z - to.z) / 40); this.glare.setMatrixAt(glares++, m.compose(seat, q2, s.set(k * flat, k * sq, k))); }
         const d = a.length / 2 * flat + 12; if (lit < this.beam.instanceMatrix.count) this.beam.setMatrixAt(lit++, m.compose(v.set(x + fx * d, a.y + 0.05, z + fz * d), q, s.set(7 * flat, 1, 26))); }
       if (this.dark > 0 && a.kind.id !== 'bicycle' && !a.parked) { const d = a.length / 2 * flat + (small ? 5 : 7); this.beam.setMatrixAt(lit++, m.compose(v.set(x + fx * d, a.y + 0.04 + Math.sin(a.pitch) * d, z + fz * d), q, small ? s.set(2.6 * flat, 1, 10) : s.set(6 * flat, 1, 17))); }
