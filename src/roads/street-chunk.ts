@@ -6,7 +6,7 @@ import { APRON, LINE, LINE_OFF, spotAt, ZEBRA } from '../game/junctions.ts';
 import type { Box } from '../game/mapfile.ts';
 import { GRASS } from './land.ts';
 import { drawPier, roadPiers } from './piers.ts';
-import { headroom, type Strip, type StripIndex } from './strip.ts';
+import { headroom, stepIn, type Strip, type StripIndex } from './strip.ts';
 
 /** Part of a street: its pieces from sample `from` to sample `to`. */
 export interface Run { strip: Strip; from: number; to: number }
@@ -17,7 +17,7 @@ type V = [number, number, number];
 export interface StreetMesh { road: { pos: number[]; nor: number[]; uv: number[]; lane: number[]; join: number[]; /** 1 where another road carries on past this one's edge, so no line belongs there. */ open: number[]; idx: number[] }; solid: { pos: number[]; nor: number[]; tone: number[]; idx: number[] }; glow: { pos: number[]; nor: number[]; tone: number[]; idx: number[] }; floor: { v: number[]; i: number[] }; walls: { v: number[]; i: number[] };
   /** The middles of junctions and the crossings, which lie on the road and carry their own paint. mark: kind (0 plain, 1 yellow box, 2 way into a junction, 3 zebra, 4 crossing with lights), then what that kind needs. */ patch: { pos: number[]; nor: number[]; uv: number[]; mark: number[]; idx: number[] };
   /** The green railing along the divider. */ rail: { pos: number[]; nor: number[]; uv: number[]; idx: number[] } }
-const KERB = 0.12, PATH = 2, WALL = 1.0, BLOCK = 3.2, DECK = 1.0, ROOF = 5.4, FAR = 99;
+const KERB = 0.12, PATH = 2, WALL = 1.0, BLOCK = 3.2, DECK = 1.0, ROOF = 5.4, FAR = 99, THIN = 0.05;
 
 /** Is this spot on another road at the same level? turn: only one that runs another way, as at a junction. */
 export function crossed(index: StripIndex, st: Strip, i: number, right: number, turn: boolean): boolean {
@@ -42,7 +42,8 @@ export function throats(index: StripIndex, st: Strip): [number, number] {
 export function buildStreets(runs: Run[], index: StripIndex, ox: number, oz: number, boxes: Box[] = [], wet?: (x: number, z: number) => boolean): StreetMesh {
   const out: StreetMesh = { road: { pos: [], nor: [], uv: [], lane: [], join: [], open: [], idx: [] }, solid: { pos: [], nor: [], tone: [], idx: [] }, glow: { pos: [], nor: [], tone: [], idx: [] }, floor: { v: [], i: [] }, walls: { v: [], i: [] }, patch: { pos: [], nor: [], uv: [], mark: [], idx: [] }, rail: { pos: [], nor: [], uv: [], idx: [] } }, { road, solid, glow, floor, walls } = out, boxed = (x: number, z: number, up: number, grow = 0) => index.boxes?.at(x, z, up, grow);
   const quad = (m: StreetMesh['solid'], a: V, b: V, c: V, d: V, tone: number) => { const ux = b[0] - a[0], uy = b[1] - a[1], uz = b[2] - a[2], vx = d[0] - a[0], vy = d[1] - a[1], vz = d[2] - a[2]; let nx = uy * vz - uz * vy, ny = uz * vx - ux * vz, nz = ux * vy - uy * vx; const l = Math.hypot(nx, ny, nz) || 1; nx /= l; ny /= l; nz /= l; const k = m.pos.length / 3; for (const p of [a, b, c, d]) { m.pos.push(...p); m.nor.push(nx, ny, nz); m.tone.push(tone); } m.idx.push(k, k + 1, k + 2, k, k + 2, k + 3); };
-  const slab = (a: V, b: V, c: V, d: V) => { const k = floor.v.length / 3; floor.v.push(...a, ...b, ...c, ...d); floor.i.push(k, k + 1, k + 2, k, k + 2, k + 3); }, block = (a: V, b: V, c: V, d: V) => { const k = walls.v.length / 3; walls.v.push(...a, ...b, ...c, ...d); walls.i.push(k, k + 1, k + 2, k, k + 2, k + 3); };
+  const slab = (a: V, b: V, c: V, d: V) => { const k = floor.v.length / 3; floor.v.push(...a, ...b, ...c, ...d); floor.i.push(k, k + 1, k + 2, k, k + 2, k + 3); }, /** A wall a car can hit. A sheet only stops what comes at its front, so there are two, back to back. a and b: its foot. */
+    block = (a: V, b: V, c: V, d: V) => { const l = Math.hypot(b[0] - a[0], b[2] - a[2]) || 1, x = (-(b[2] - a[2]) / l) * THIN, z = ((b[0] - a[0]) / l) * THIN; for (const s of [1, -1]) { const k = walls.v.length / 3; for (const p of s > 0 ? [b, a, d, c] : [a, b, c, d]) walls.v.push(p[0] + x * s, p[1], p[2] + z * s); walls.i.push(k, k + 1, k + 2, k, k + 2, k + 3); } };
   /** The railing down the middle of a divided road: drawn by one of its two sides. */
   const railing = (st: Strip, from: number, to: number) => {
     const end = st.s[st.n - 1], lit = st.street!, land = st.land, m = lit.mouths ?? [0, 0], lo = m[0] ? m[0] + LINE + 0.6 : 0, hi = end - (m[1] ? m[1] + LINE + 0.6 : 0), spot = (s: number): V | null => {
@@ -86,14 +87,18 @@ export function buildStreets(runs: Run[], index: StripIndex, ox: number, oz: num
     const mid = (i: number, f: number, right: number): [number, number, number] => { const j = Math.min(last, i + 1), mix = (v: ArrayLike<number>) => v[i] + (v[j] - v[i]) * f; return [mix(st.x) - mix(st.tz) * right, mix(st.z) + mix(st.tx) * right, mix(st.up)]; }, half = (i: number, f: number) => st.half[i] + (st.half[Math.min(last, i + 1)] - st.half[i]) * f;
     /** Is there more road, or a junction, beside this place? */
     const meets = (i: number, f: number, side: number, off: number, grow: number) => { const [x, z, y] = mid(i, f, (half(i, f) + off) * side); return !!boxed(x, z, y, grow) || index.some(x, z, (o, j) => o !== st && Math.abs(o.up[j] - y) < 0.9); };
+    /** Would a wall here stand across a road that crosses a little higher up, too low to drive under? */
+    const bars = (i: number, f: number, side: number) => { const [x, z, y] = mid(i, f, half(i, f) * side); return index.some(x, z, (o, j) => o !== st && o.up[j] - y >= 0.9 && o.up[j] - y < 1.7 && Math.abs(o.tx[j] * st.tx[i] + o.tz[j] * st.tz[i]) < 0.86); };
     // Below the grass less the kerb's rise, a low kerb would sit under the ground and let the cut edge float: it needs a wall.
     const edge = (i: number, side: number) => { const y = st.up[i], tunnel = !!(st.flags[i] & FLAG.roof); return { open: meets(i, 0, side, 0.45, 0), path: !meets(i, 0, side, 1.9, 0), y, tunnel, high: !tunnel && y > RAISED && info.level[i] > 0, sunk: y < GRASS - KERB }; };
     for (const side of [-1, 1]) { let a = edge(from, side); for (let i = from; i < to; i++) { const j = i + 1, b = edge(j, side), was = a; a = b; if (was.open && b.open) continue;
       // Where a junction begins between two samples, the kerb runs right up to it.
       let f0 = 0, f1 = 1; if (was.open || b.open) { let lo = 0, hi = 1; for (let k = 0; k < 6; k++) { const m = (lo + hi) / 2; if (meets(i, m, side, 0.45, 0) === was.open) lo = m; else hi = m; } if (was.open) f0 = hi; else f1 = lo; if (f1 - f0 < 0.02) continue; }
-      const h = half(i, f0) * side, g = half(i, f1) * side, A = (right: number, up: number): V => { const [x, z, y] = mid(i, f0, right); return [x - ox, y + land.at(x, z) + up, z - oz]; }, B = (right: number, up: number): V => { const [x, z, y] = mid(i, f1, right); return [x - ox, y + land.at(x, z) + up, z - oz]; }, face = (p: V, q: V, r: V, s: V, tone: number) => side < 0 ? quad(solid, q, p, s, r, tone) : quad(solid, p, q, r, s, tone);
+      const wall = was.tunnel || b.tunnel || was.high || b.high || was.sunk || b.sunk, inA = wall ? stepIn(index, st, was.open ? j : i, side, true) : 0, inB = wall ? stepIn(index, st, b.open ? i : j, side, true) : 0;
+      const h = (half(i, f0) - inA - (inB - inA) * f0) * side, g = (half(i, f1) - inA - (inB - inA) * f1) * side, A = (right: number, up: number): V => { const [x, z, y] = mid(i, f0, right); return [x - ox, y + land.at(x, z) + up, z - oz]; }, B = (right: number, up: number): V => { const [x, z, y] = mid(i, f1, right); return [x - ox, y + land.at(x, z) + up, z - oz]; }, face = (p: V, q: V, r: V, s: V, tone: number) => side < 0 ? quad(solid, q, p, s, r, tone) : quad(solid, p, q, r, s, tone);
       if (was.tunnel || b.tunnel) { face(B(g, -0.05), A(h, -0.05), A(h, ROOF), B(g, ROOF), 0.78); block(A(h, -0.4), B(g, -0.4), B(g, ROOF), A(h, ROOF)); continue; }
       if (was.high || b.high || was.sunk || b.sunk) { // a parapet, or the wall that holds back the earth
+        if (bars(i, (f0 + f1) / 2, side)) continue;
         const lid = was.sunk || b.sunk ? Math.min(headroom(index, st, i, h), headroom(index, st, j, g)) - 0.4 : Infinity, top = Math.min(lid, Math.max(WALL, GRASS + 0.9 - was.y)), topJ = Math.min(lid, Math.max(WALL, GRASS + 0.9 - b.y)), t = 0.28 * side, foot = was.high ? -DECK : 0, footJ = b.high ? -DECK : 0;
         const over = (P: (right: number, up: number) => V, r: number) => [5, 16].some(o => { const p = P(r + o * side, 0); return wet!(p[0] + ox, p[2] + oz); });
         if (wet && was.high && b.high && over(A, h) && over(B, g)) { // over water: a low kerb with two rails on posts, to look through

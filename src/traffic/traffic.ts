@@ -28,18 +28,21 @@ export const TRAFFIC_MASS = 0.7;
 /** The mass a traffic vehicle of this kind has to the physics: its kerb weight scaled by TRAFFIC_MASS. */
 export const trafficMass = (k: Kind) => k.mass * TRAFFIC_MASS;
 /** Two-wheelers, kept apart from KINDS because they have their own rules. share: of all traffic, for motorcycles (about one vehicle in
- * seven in Singapore is one, a little fewer on an expressway). Bicycles and e-scooters only ride on town roads, at the kerb side. */
+ * seven in Singapore is one, a little fewer on an expressway). Bicycles and e-scooters are only met on streets (town.ts), at the kerb side: never
+ * on the road network, which is expressways, their slip roads and the semi-expressways. */
 export const RIDERS = {
   moto: { id: 'motorcycle', length: 2.0, width: 0.8, height: 1.65, mass: 300, speed: 23, slow: false, share: 0.12 },
   cycle: { id: 'bicycle', length: 1.7, width: 0.6, height: 1.75, mass: 90, speed: 6.5, slow: false, share: 0 },
   pmd: { id: 'pmd', length: 1.1, width: 0.55, height: 1.8, mass: 90, speed: 5.5, slow: false, share: 0 },
 } satisfies Record<string, Kind>;
-/** Bicycles and e-scooters to keep on town roads near the player, per vehicle of traffic; and the share of saloons that are taxis. */
-const TOWN_RIDERS = 0.08, TAXIS = 0.1;
+/** The share of saloons that are taxis. */
+const TAXIS = 0.1;
+/** The motorcycles met on expressways: all but the scooters, which keep to the streets. */
+const BIG_BIKES = DESIGNS.filter(d => d.group === 'moto' && d.weight > 0 && !(d.body.type === 'rider' && d.body.style === 'scooter'));
 /** How many of the vans and box lorries carry an advertisement. */
 const AD_SHARE = 0.35;
 const EXPRESSWAYS = new Set(['PIE', 'AYE', 'CTE', 'ECP', 'BKE', 'SLE', 'KJE', 'KPE', 'MCE', 'TPE']);
-/** A road where bicycles and e-scooters may ride: anything that isn't an expressway or its slip roads, and the links across junctions, where riders give way to each other where the links cross. */
+/** A road where a taxi may stop for a fare: anything that isn't an expressway or its slip roads. */
 export const isTown = (st: Strip) => st.junction || (st.kind === 'carriageway' && !EXPRESSWAYS.has(st.road));
 const twoWheel = (k: Kind) => k.id === 'motorcycle' || k.id === 'bicycle' || k.id === 'pmd';
 /** A prime mover's semi-trailer, which follows its coupling as a real one does, so it cuts the inside of a bend.
@@ -146,13 +149,10 @@ export class Traffic {
   private tips = new Map<Strip, Spot>(); private joins = new Map<Strip, Spot[]>();
   /** Main roads in short pieces, so new vehicles are only looked for near the player. */
   private pieces: { strip: Strip; s: number; len: number; x: number; z: number; id: string }[] = []; private share: Record<string, number> = {};
-  /** Town roads in short pieces, for bicycles and e-scooters. */
-  private town: { strip: Strip; s: number; len: number; x: number; z: number }[] = [];
 
   constructor(index: StripIndex, world: RAPIER.World | null, rnd: () => number = Math.random) {
     this.index = index; this.world = world; this.rnd = rnd;
     for (const st of index.strips) if (st.kind === 'carriageway') { const end = st.s[st.n - 1] - 120; for (let s = 40; s < end; s += 200) { const f = frameAt(st, s + 100), i = st.s.findIndex(v => v >= s); let id = st.id; for (const p of st.parts) if (p.at <= i) id = p.id; this.pieces.push({ strip: st, s, len: Math.min(200, end - s), x: f.x, z: f.z, id }); } }
-    for (const st of index.strips) if (isTown(st)) { const end = st.s[st.n - 1] - (st.junction ? 10 : 120); for (let s = st.junction ? 5 : 40; s < end; s += 150) { const f = frameAt(st, s + 40); this.town.push({ strip: st, s, len: Math.min(150, end - s), x: f.x, z: f.z }); } }
     for (const strip of index.strips) if (strip.kind === 'ramp' && !strip.quiet) for (const o of this.spots(strip.x[10], strip.y[10], strip.z[10], strip.tx[10], strip.tz[10])) if (o.strip.kind === 'carriageway') { const l = this.slips.get(o.strip); if (l) l.push({ strip, s: o.s }); else this.slips.set(o.strip, [{ strip, s: o.s }]); }
     for (const st of index.strips) { const e = st.n - 1, go = this.spots(st.x[e] + st.tx[e] * 2, st.y[e], st.z[e] + st.tz[e] * 2, st.tx[e], st.tz[e]).filter(o => o.strip !== st && o.strip.s[o.strip.n - 1] - o.s > 25); if (go.length === 1) this.leads.set(st, go[0]);
       const on = st.kind === 'carriageway' && st.to?.kind === 'carriageway' ? go.find(o => o.strip === st.to) : undefined; if (on) { this.tips.set(st, on); this.joins.set(on.strip, [...(this.joins.get(on.strip) ?? []), on]); } }
@@ -208,7 +208,6 @@ export class Traffic {
   /** first: fill the road before play starts, when nobody can see cars appear. */
   populate(p: Player, first = false) {
     for (let i = this.cars.length - 1; i >= 0; i--) { if (this.cars[i].racer) continue; if (this.cars[i].from !== undefined) continue; const d = this.away(this.cars[i], p); if (Math.hypot(this.cars[i].x - p.x, this.cars[i].z - p.z) > FAR * 1.15 || (this.cars[i].still > 25 && d > 260) || (d > 220 && this.cars[i].service !== undefined && this.cars[i].sign === OFF)) this.remove(i); }
-    this.townRiders(p, first);
     let count = this.cars.filter(c => !c.racer && !c.town).length;
     while (count > this.target) { let far = -1, d = -1; this.cars.forEach((c, i) => { const e = this.away(c, p); if (!c.racer && !c.town && c.from === undefined && e > d) { far = i; d = e; } }); if (far < 0 || (this.others.length && d < 350)) break; this.remove(far); count--; }
     if (count >= this.target) return; let total = 0; const near = this.pieces.filter(o => Math.hypot(o.x - p.x, o.z - p.z) < FAR + 100).map(o => ({ ...o, to: (total += o.len * (this.share[o.id] ?? 1)) })); if (!near.length) return;
@@ -220,7 +219,7 @@ export class Traffic {
       let r = this.rnd(), kind: Kind = KINDS[0]; for (const q of KINDS) { if (r < q.share) { kind = q; break; } r -= q.share; } if (this.rnd() < RIDERS.moto.share) kind = RIDERS.moto;
       const many = lanesAt(w.strip, s), lane = kind.slow ? many - 1 : Math.floor(this.rnd() * many), moto = kind === RIDERS.moto, ride = moto ? (this.rnd() - 0.5) * 1.5 : 0, lat = laneAt(w.strip, s, lane) + ride;
       // One random number picks both the model (by how common it is) and, through its digits further down, the paint.
-      const tint = this.rnd(), cab = kind.id === 'saloon' && this.rnd() < TAXIS, bus = kind.id === 'bus' ? busFor(this.buses, w.strip, s, tint, (tint * 613.7) % 1) : null, model = bus ? bus.model : cab ? DESIGNS.find(d => d.id === weighted(TAXI_MODELS, tint).id)! : pickModel(moto ? 'moto' : kind.id as Design['group'], tint), dims = size(model);
+      const tint = this.rnd(), cab = kind.id === 'saloon' && this.rnd() < TAXIS, bus = kind.id === 'bus' ? busFor(this.buses, w.strip, s, tint, (tint * 613.7) % 1) : null, model = bus ? bus.model : cab ? DESIGNS.find(d => d.id === weighted(TAXI_MODELS, tint).id)! : moto ? weighted(BIG_BIKES, tint) : pickModel(kind.id as Design['group'], tint), dims = size(model);
       const c: Vehicle = { id: ++this.ids, kind, model, tint, eager: 0.92 + this.rnd() * 0.18, length: dims.length, width: dims.width, spots: [{ strip: w.strip, s, lat }], speed: 0, strip: w.strip, s, lat, lane, want: lane, accel: 0, braking: false, signal: 0,
         x: 0, y: 0, z: 0, yaw: 0, pitch: 0, loose: false, still: 0, body: null, vx: 0, vz: 0, nextLook: this.rnd() * 4, seen: new Set(), exit: this.rnd() < 0.4, pinned: false, ride, filter: false, town: false, roll: 0, hazard: false };
       if (bus) { c.sign = bus.sign; c.service = bus.service; if (bus.service !== undefined) c.exit = false; } if (kind.id === 'van' || kind.id === 'lorry') c.ad = (tint * 421.3) % 1 < AD_SHARE ? 1 + Math.floor(((tint * 87.1) % 1) * 3) : 0;
@@ -237,19 +236,6 @@ export class Traffic {
   protected seen(x: number, z: number, r: number) { return this.others.some(o => Math.hypot(o.x - x, o.z - z) < r); }
   /** How far a vehicle is from whoever is nearest to it. */
   protected away(c: { x: number; z: number }, p: Player) { let d = Math.hypot(c.x - p.x, c.z - p.z); for (const o of this.others) d = Math.min(d, Math.hypot(c.x - o.x, c.z - o.z)); return d; }
-  /** Keeps a few bicycles and e-scooters on the town roads near the player, riding at the kerb side of the left lane. */
-  private townRiders(p: Player, first: boolean) {
-    const near = this.town.filter(o => Math.hypot(o.x - p.x, o.z - p.z) < FAR); if (!near.length) return;
-    let have = this.cars.filter(c => c.town).length; const want = Math.max(2, Math.round(this.target * TOWN_RIDERS));
-    for (let k = 0; k < (first ? 400 : 20) && have < want; k++) {
-      const w = near[Math.floor(this.rnd() * near.length)], s = w.s + this.rnd() * w.len, f = frameAt(w.strip, s), d = Math.hypot(f.x - p.x, f.z - p.z); if (d > FAR || d < (first ? 45 : 320) || this.seen(f.x, f.z, first ? 45 : 320)) continue;
-      const kind = this.rnd() < 0.5 ? RIDERS.cycle : RIDERS.pmd, tint = this.rnd(), model = pickModel(kind === RIDERS.cycle ? 'cycle' : 'pmd', tint), dims = size(model), lane = lanesAt(w.strip, s) - 1, ride = -(LANE / 2 - dims.width / 2 - 0.35), lat = laneAt(w.strip, s, lane) + ride;
-      const c: Vehicle = { id: ++this.ids, kind, model, tint, eager: 0.85 + this.rnd() * 0.3, length: dims.length, width: dims.width, spots: [{ strip: w.strip, s, lat }], speed: 0, strip: w.strip, s, lat, lane, want: lane, accel: 0, braking: false, signal: 0,
-        x: 0, y: 0, z: 0, yaw: 0, pitch: 0, loose: false, still: 0, body: null, vx: 0, vz: 0, nextLook: 0, seen: new Set(), exit: false, pinned: false, ride, filter: false, town: true, roll: 0, hazard: false };
-      const a = this.nearest(c, w.strip, s, lat, 1, 40), b = this.nearest(c, w.strip, s, lat, -1, 40); if ((a && a.gap < 20) || (b && b.gap < 20)) continue;
-      c.speed = this.cruise(c); this.pose(c); c.spots = this.spots(c.x, c.y, c.z, f.tx, f.tz); this.join(c); have++;
-    }
-  }
   /** How far behind a prime mover's middle its coupling is. */
   private hitch(d: Design) { return FIFTH - size(d).length / 2; }
   /** Hitches a trailer on, lined up straight behind. */
@@ -390,7 +376,7 @@ export class Traffic {
       this.tempers(p);
     }
     for (let i = this.cars.length - 1; i >= 0; i--) {
-      const c = this.cars[i]; if (c.from !== undefined) { this.glide(c, dt0, p); continue; } if (c.loose) { if (this.slide(c, dt0)) { this.remove(i); continue; } continue; }
+      const c = this.cars[i]; if (c.from !== undefined) { this.glide(c, dt0, p); continue; } if (c.loose) { this.slide(c, dt0); continue; }
       // Beyond the reach of the physics, a vehicle works out its path every fourth step and glides straight in between.
       let dt = dt0; if (this.world && !c.body && !c.racer && dt0 < 0.012) { c.due = (c.due ?? 0) + dt0; if ((this.steps + c.id) % 4 && c.due < 0.05) { c.x += c.vx * dt0; c.z += c.vz * dt0; continue; } dt = c.due; c.x -= c.vx * (dt - dt0); c.z -= c.vz * (dt - dt0); } c.due = 0;
       c.speed = Math.max(0, c.speed + c.accel * dt); const wide = frameAt(c.strip, c.s).half; c.s += c.speed * dt; c.lat += frameAt(c.strip, c.s).half - wide; /* keep station from the median as the road widens */ c.still = c.speed < 0.3 ? c.still + dt : 0;
@@ -535,8 +521,8 @@ export class Traffic {
     for (const h of this.index.at(s.x, s.z, 3)) { const d = Math.abs(h.y - fallback); if (d < far) { far = d; best = h.y; } }
     return best;
   }
-  /** Moves a shoved vehicle one step, tumbling or skidding, and then either puts it back on the road or says to remove it. */
-  private shoveSlide(c: Vehicle, dt: number): boolean {
+  /** Moves a shoved vehicle one step, tumbling or skidding. At rest it drives on if it can; otherwise it stays where it stopped. */
+  private shoveSlide(c: Vehicle, dt: number): void {
     const s = c.shove!, dims = size(c.model), was = c.body?.linvel();
     // A wall, another vehicle or the player changed its speed in the last physics step: it goes on from there, within the cap.
     if (was && c.pre && s.phase !== 'rest' && Math.hypot(was.x - c.pre.x, was.z - c.pre.z) > 1) { s.vx = was.x; s.vz = was.z; capSpeed(s); }
@@ -549,12 +535,7 @@ export class Traffic {
     const b = c.body;
     if (b) { b.setTranslation({ x: c.x, y: c.y, z: c.z }, true); b.setRotation(eulerQuaternion(c.pitch, c.yaw, c.roll), true); b.setLinvel({ x: c.vx, y: 0, z: c.vz }, true); b.setAngvel({ x: 0, y: 0, z: 0 }, true); c.pre = { x: c.vx, z: c.vz }; }
     if (c.trailer) { this.haul(c, dt); if (c.trailer.body) this.steerTrailer(c.trailer); }
-    if (s.phase === 'rest' && s.rest >= SHOVE.restTime) {
-      if (shoveUpright(s) && this.recoverLoose(c)) { c.shove = undefined; c.vx = c.vz = 0; return false; }
-      // A wreck is not taken away beside the player, unless it has lain there for long.
-      return s.rest > SHOVE.linger || Math.hypot(c.x - this.at.x, c.z - this.at.z) > SHOVE.near;
-    }
-    return s.age > SHOVE.maxAge;
+    if (s.rest >= SHOVE.restTime && shoveUpright(s) && this.recoverLoose(c)) { c.shove = undefined; c.vx = c.vz = 0; }
   }
   /** Puts a vehicle that has come to rest back on its path, if it is pointing along a lane and there is room; false if it cannot. */
   protected recoverLoose(c: Vehicle): boolean {
@@ -573,17 +554,16 @@ export class Traffic {
     return !this.world!.intersectionWithShape({ x: f.x - f.tz * to.lat, y: c.y + 0.35 + high, z: f.z + f.tx * to.lat }, { x: 0, y: Math.sin(yaw / 2), z: 0, w: Math.cos(yaw / 2) },
       new RAPIER.Cuboid(k.width / 2, high, k.length / 2), undefined, bits(4, 4), undefined, c.body!, o => { const b = o.parent(); return !!b && b.isDynamic() && b !== c.trailer?.body && (patient || b.gravityScale() > 0); });
   }
-  /** One step of a loose vehicle. Returns true when a shoved one has finished resting and should be removed. */
-  protected slide(c: Vehicle, dt: number): boolean {
+  /** One step of a loose vehicle. */
+  protected slide(c: Vehicle, dt: number): void {
     if (c.shove) return this.shoveSlide(c, dt);
     const b = c.body!, v = b.linvel(), t = b.translation(), q = b.rotation(); c.yaw = 2 * Math.atan2(q.y, q.w); c.x = t.x; c.z = t.z; c.speed = Math.hypot(v.x, v.z); c.vx = v.x; c.vz = v.z;
     const fx = -Math.sin(c.yaw), fz = -Math.cos(c.yaw), along = v.x * fx + v.z * fz, across = v.x * -fz + v.z * fx, cut = (a: number, by: number) => Math.sign(a) * Math.max(0, Math.abs(a) - by * dt), a = cut(along, 3.6), s = cut(across, 7.5); c.rolled = (c.rolled ?? 0) + a * dt;
     const hit = this.index.at(c.x, c.z, 3).filter(h => Math.abs(h.y - c.y) < 1.5).sort((m, n) => Math.abs(m.y - c.y) - Math.abs(n.y - c.y))[0]; if (hit) c.y = hit.y;
     b.setTranslation({ x: t.x, y: c.y, z: t.z }, true); b.setLinvel({ x: a * fx - s * fz, y: 0, z: a * fz + s * fx }, true); c.pre = { x: a * fx - s * fz, z: a * fz + s * fx }; if (c.trailer) { this.haul(c, dt); if (c.trailer.body) this.steerTrailer(c.trailer); } b.setAngvel({ x: 0, y: b.angvel().y * Math.exp(-2.4 * dt), z: 0 }, true);
-    c.still = c.speed < 0.4 ? c.still + dt : 0; if (c.still < (c.racer ? 0.6 : 3)) return false;
+    c.still = c.speed < 0.4 ? c.still + dt : 0; if (c.still < (c.racer ? 0.6 : 3)) return;
     // Drive on if it is still pointing roughly the right way; otherwise wait there with its brake lights on.
     const home = this.spots(c.x, c.y, c.z, fx, fz).filter(p => { const f = frameAt(p.strip, p.s); return f.tx * fx + f.tz * fz > 0.93 && Math.abs(p.lat) < f.half - 1.2 && p.strip.s[p.strip.n - 1] - p.s > 20; })[0];
     if (home && this.room(c, home)) { this.move(c, home); c.loose = false; c.speed = 0; c.accel = 0; }
-    return false;
   }
 }

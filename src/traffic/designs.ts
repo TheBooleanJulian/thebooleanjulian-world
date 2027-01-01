@@ -11,7 +11,7 @@ import { SPORTS, type Sport } from './sports.ts';
  * model turns up within its group) is our own estimate, not a statistic.
  */
 export type Group = 'saloon' | 'suv' | 'mpv' | 'van' | 'lorry' | 'bus' | Riders;
-/** Two-wheelers, which have their own traffic rules (RIDERS in traffic.ts): motorcycles anywhere, bicycles and e-scooters on town roads only. */
+/** Two-wheelers, which have their own traffic rules (RIDERS in traffic.ts): motorcycles anywhere, scooters, bicycles and e-scooters on streets only. */
 export type Riders = 'moto' | 'cycle' | 'pmd';
 /** What makes it go, for the sound of passing traffic. A hybrid runs on electric power at low speed. */
 export type Power = 'petrol' | 'hybrid' | 'ev' | 'diesel' | 'none';
@@ -432,7 +432,7 @@ export const DESIGNS: Design[] = [
   { id: 'schoolbus', name: 'Izuzu School Excursion Bus', group: 'bus', power: 'diesel', weight: 0.7, tints: [0xeeeeea, 0xf0c419, 0x9ccbe0], body: { type: 'bus', L: 11.4, W: 2.5, H: 3.35, r: 0.5, axles: [2.4, 8.2], decks: 1, coach: true, school: true, rake: 0.22, round: 0.12, doors: [[0.6, 1.6]], band: 0xe07a1c,
     front: [P(0.75, 1.15, 0.6, 0.84, 'head'), M(0.6, 0.66, 0.9, 'black'), M(1.2, 0.32, 0.54, 'grey'), M(0.26, 0.4, 0.52, 'plate', 0.03)], rear: [P(1.0, 1.18, 0.7, 1.4, 'tail'), M(0.26, 0.42, 0.54, 'plate')] } },
   // ---------- Two-wheelers ----------
-  // Motorcycles are about one vehicle in seven in Singapore (LTA, 2025). Bicycles and e-scooters only ride on town roads in the game.
+  // Motorcycles are about one vehicle in seven in Singapore (LTA, 2025). Scooters, bicycles and e-scooters are only met on streets in the game.
   // Honda CB400 Super Four: the commonest big bike here
   { id: 'cbfour', name: 'Honta CB-Fore 400', group: 'moto', power: 'petrol', weight: 1.4, tints: [0xb02a2a, 0xe8e9e8, 0x1a1c1f, 0x2f62a8], body: { type: 'rider', style: 'naked', L: 2.08, W: 0.76, H: 1.65, wb: 1.41, r: 0.31, seat: 0.78 } },
   // Yamaha Y15ZR: the underbone moped, often with a food delivery box

@@ -19,6 +19,9 @@ npm install github:TheBooleanJulian/thebooleanjulian-world#v0.1.0
   install).
 - Copy the built map into the game's public folder before dev, build and test, and keep the copy out of git:
   `node node_modules/@thebooleanjulian/world/tools/assets.mjs public`. The game then serves it as `/map/` and `/roads/`.
+- Engine sound runs live in an audio worklet. A game built with Vite must say where that file ends up, or its build plays the
+  older loops and warns in the console: `import worklet from '@thebooleanjulian/world/audio/sim/worklet.ts?worker&url'`, then
+  `new CarSound(volume, engine, worklet)`. `npm run listen` opens a page to compare the two, and `npm run match:levels` keeps them equally loud.
 - Pin a tag. A change here reaches a game only when that game moves to the new tag in a pull request.
 
 ## Rules
@@ -64,6 +67,8 @@ Run `build:stops` last of all, after `build:parking`: it writes `public/map/stop
 Run `build:parks` after every `build:map` too: it marks OpenStreetMap's parks (about 1,100) in the map squares and `cover.bin` as a kind of land of their own, so the ground, the round map and the big map show the same ones, and writes the park connectors (about 350 km) to `public/map/paths.json`. Give it the path of the `.osm.pbf` file if it is not in `data/source/`. Without `paths.json` there are no paths.
 
 A street is drawn by `src/game/streets.ts` with its divider as straight as it can be: where a lane begins, the kerb steps out and the lanes run on. After a change there, run `settle:lights` (after `build:junctions`) and then `build:stops`, which move the lights and bus stops to the new kerb. `src/roads/piers.ts` says where decks have pillars: never in water, on a road or in a junction.
+
+Run `settle:heights` after every `build:map` and before `build:decks`: it moves streets up or down where they cross another road, so a lorry fits between the two (4.5 m where there is room for the slope), and levels a street with a slip road that ends on it. It takes about five minutes and leaves the expressway network alone. `stepIn` in `src/roads/strip.ts` puts the walls of two roads that are mapped closer than they are wide in the middle between them.
 
 Run `build:decks` after every `build:map`: it works out the footbridges again from the same map data, putting each one over or under a road as the map's layer numbers say, and level where it crosses only water.
 

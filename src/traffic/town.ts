@@ -48,15 +48,15 @@ export class Town extends Traffic {
   private follows(service: number, o: Leg): boolean { return !!this.buses?.runs(service, o.strip, 0, o.dir); }
   /** A short street that the route's record leaves out: the service goes on after it. */
   private bridges(service: number, o: Leg): boolean { return o.strip.s[o.strip.n - 1] < 150 && this.onward(o).some(q => this.follows(service, q)); }
-  private choose(l: Leg, service?: number): Leg | null {
+  private choose(l: Leg, service?: number, rides = false): Leg | null {
     // A bus goes the way its service does.
     if (service !== undefined && this.buses) { const next = this.onward(l); let on = next.filter(o => this.follows(service, o)); if (!on.length) on = next.filter(o => this.bridges(service, o)); const [hx, hz] = heading(l, 1); if (on.length) return on.map(o => ({ o, dot: heading(o, 0)[0] * hx + heading(o, 0)[1] * hz })).sort((a, b) => b.dot - a.dot)[on.length > 1 && this.rnd() < 0.4 ? 1 : 0].o; }
-    const [hx, hz] = heading(l, 1), rank = l.strip.street!.rank; let all = this.onward(l).map(o => { const [x, z] = heading(o, 0), dot = hx * x + hz * z, r = o.strip.street!.rank; return { o, w: dot < -0.6 ? 0 : (dot > 0.8 ? 3 : 1) * (r <= rank ? 1.4 : r >= 5 && rank < 5 ? 0.25 : 1) * (r === 6 ? 0.05 : 1) }; }).filter(q => q.w > 0);
+    const [hx, hz] = heading(l, 1), rank = l.strip.street!.rank; let all = this.onward(l).filter(o => !rides || o.strip.street!.rank > 0 /* a bicycle or e-scooter keeps off highways */).map(o => { const [x, z] = heading(o, 0), dot = hx * x + hz * z, r = o.strip.street!.rank; return { o, w: dot < -0.6 ? 0 : (dot > 0.8 ? 3 : 1) * (r <= rank ? 1.4 : r >= 5 && rank < 5 ? 0.25 : 1) * (r === 6 ? 0.05 : 1) }; }).filter(q => q.w > 0);
     const on = all.filter(q => this.onward(q.o).length); if (on.length) all = on; if (!all.length) return null; let r = this.rnd() * all.reduce((a, q) => a + q.w, 0); for (const q of all) if ((r -= q.w) <= 0) return q.o; return all[0].o;
   }
   /** Lays the path along the street the vehicle is on, and round the corner into the next. */
   private extend(c: Townsman) {
-    const l = c.leg, st = l.strip, all = st.s[st.n - 1], next = this.choose(l, c.service), last = c.pts[c.pts.length - 1], base = last ? last.d : 0, land = st.land, [hx, hz] = heading(l, 1), end = l.dir > 0 ? st.n - 1 : 0, many = lanesOf(l, end); let way = 0, cut = 0;
+    const l = c.leg, st = l.strip, all = st.s[st.n - 1], next = this.choose(l, c.service, c.town), last = c.pts[c.pts.length - 1], base = last ? last.d : 0, land = st.land, [hx, hz] = heading(l, 1), end = l.dir > 0 ? st.n - 1 : 0, many = lanesOf(l, end); let way = 0, cut = 0;
     if (next) { const [nx, nz] = heading(next, 0), cross = hx * nz - hz * nx, dot = hx * nx + hz * nz; way = dot > 0.8 ? 0 : cross > 0 ? 1 : -1; /* right is positive */ cut = Math.min(way > 0 ? 9 : way < 0 ? 6 : 4, all * 0.42, next.strip.s[next.strip.n - 1] * 0.42); }
     const kerbside = c.kind.slow || c.town, from = last ? Math.min(c.dist, all * 0.45) : c.dist, lane = way < 0 ? 0 : way > 0 ? many - 1 : kerbside ? 0 : clamp(c.want, 0, many - 1), ease = Math.min(45, Math.max(8, (all - from) * 0.6)); c.want = c.lane = lane;
     // Points along this street, from where the last corner left it to where the next begins, easing across to the lane it needs.
@@ -128,7 +128,7 @@ export class Town extends Traffic {
   override step(dt: number, p: Player) {
     this.at = p; this.steps++; this.clock += dt; const tick = Math.floor(this.clock / TICK) !== Math.floor((this.clock - dt) / TICK);
     if (tick) { for (const c of this.cars) if (c.from !== undefined) c.leg = this.under(c)?.leg ?? c.leg; else if (!c.loose) { while (!c.ended && c.pts[c.pts.length - 1].d < c.at + 70) this.extend(c); if (this.hint.get(c)! > 60) { const k = this.hint.get(c)! - 12; c.pts.splice(0, k); this.hint.set(c, 12); } this.mull(c, p); } this.tempers(p); }
-    for (let i = this.cars.length - 1; i >= 0; i--) { const c = this.cars[i]; if (c.from !== undefined) { this.glide(c, dt, p); continue; } if (c.loose) { if (this.slide(c, dt)) { this.remove(i); continue; } if (!c.loose || c.shove) continue; if (c.still >= 3) this.recover(c); continue; }
+    for (let i = this.cars.length - 1; i >= 0; i--) { const c = this.cars[i]; if (c.from !== undefined) { this.glide(c, dt, p); continue; } if (c.loose) { this.slide(c, dt); if (!c.loose || c.shove) continue; if (c.still >= 3) this.recover(c); continue; }
       c.speed = Math.max(0, c.speed + c.accel * dt); c.at += c.speed * dt; c.still = c.speed < 0.3 ? c.still + dt : 0; c.rolled = (c.rolled ?? 0) + c.speed * dt; const k = Math.exp(-dt * Math.min(1, c.speed * 0.25)); c.ox *= k; c.oz *= k; const x = c.x, z = c.z; this.settle(c); c.vx = (c.x - x) / dt; c.vz = (c.z - z) / dt; if (this.world) this.steer(c, x, z, p); }
   }
   /** The street under it, where it is driving along one: which way, how far along, and how far to the side. */
@@ -148,7 +148,7 @@ export class Town extends Traffic {
     let best = -1, far = 3.5; for (const p of c.pts) if (Math.abs(p.d - c.at) < 25) { const d = Math.hypot(p.x - c.x, p.z - c.z); if (d < far) { far = d; best = p.d; } } if (best < 0) return; const { ox, oz, yaw, x, z } = c, at = c.at; c.ox = c.oz = 0; c.at = Math.max(best, c.pts[0].d + c.length); this.settle(c);
     if (Math.cos(c.yaw - yaw) < 0.93) { Object.assign(c, { ox, oz, yaw, x, z, at }); return; } c.ox = x - c.x; c.oz = z - c.z; this.settle(c); c.loose = false; c.speed = c.accel = 0; c.still = 0;
   }
-  /** A shoved vehicle that has come to rest is put back on its path only if it can join it facing the right way; else it is taken away. */
+  /** A shoved vehicle that has come to rest is put back on its path only if it can join it facing the right way; else it stays where it is. */
   protected override recoverLoose(c: Vehicle): boolean {
     const t = c as Townsman; if (!t.pts?.length) return this.seize(t);
     this.recover(t);

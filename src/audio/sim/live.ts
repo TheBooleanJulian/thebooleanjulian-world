@@ -28,6 +28,9 @@ export class LiveVoice {
     const t = this.ctx.currentTime, p = this.node.parameters, put = (name: string, v: number) => p.get(name)!.setValueAtTime(v, t);
     put('revs', c.revs); put('throttle', c.throttle); put('ignition', c.ignition ? 1 : 0); put('speed', Math.abs(c.speed)); put('torque', c.torque);
   }
+  private resting = false;
+  /** Fades out and stops working anything out, or carries on. */
+  rest(on: boolean) { if (on !== this.resting) { this.resting = on; this.node.port.postMessage({ rest: on }); } }
   meter(on: boolean) { this.node.port.postMessage({ meter: on }); }
   /** Fades out and lets go of the audio thread. */
   end() { this.node.port.postMessage({ end: true }); setTimeout(() => this.node.disconnect(), 200); }

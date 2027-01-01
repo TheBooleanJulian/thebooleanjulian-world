@@ -91,6 +91,14 @@ export const lanesAt = (st: Strip, s: number) => Math.max(1, Math.floor((2 * fra
 
 export interface Hit { strip: Strip; i: number; s: number; lateral: number; y: number }
 
+/** Narrowest half of a road that stepIn leaves, and the most a wall steps in: on a slip road, and on others, where the outer lane lies nearer the edge. */
+const KEEP = 2.6, MOST = 2, MOST_WIDE = 1.2;
+/** Two roads side by side at nearly one height can be mapped closer than they are wide. Then a wall at the edge of one stands in the lanes of the other.
+ * How far the wall on this side of sample i steps in, so it stands in the middle of what they share, or as near to that as the lanes allow. `net`: only count roads of the expressway network. */
+export function stepIn(index: StripIndex, st: Strip, i: number, side: number, net = false): number {
+  let deep = 0; const r = st.half[i] * side; for (const h of index.at(st.x[i] - st.tz[i] * r, st.z[i] + st.tx[i] * r)) { const o = h.strip; if (o === st || (net && o.street) || Math.abs(o.up[h.i] - st.up[i]) > 2.8 || Math.abs(o.tx[h.i] * st.tx[i] + o.tz[h.i] * st.tz[i]) < 0.8) continue; if (((o.x[h.i] - st.x[i]) * -st.tz[i] + (o.z[h.i] - st.z[i]) * st.tx[i]) * side < st.half[i]) continue; /* mostly inside this one: no middle to speak of */ deep = Math.max(deep, o.half[h.i] - Math.abs(h.lateral)); }
+  return Math.min(deep / 2, st.kind === 'ramp' ? MOST : MOST_WIDE, Math.max(0, st.half[i] - KEEP));
+}
 /** How far above sample i, `right` metres from its middle, the next road up lies; a wall beside this one must stop short of it. */
 export function headroom(index: StripIndex, st: Strip, i: number, right: number): number { let low = Infinity; for (const h of index.at(st.x[i] - st.tz[i] * right, st.z[i] + st.tx[i] * right, 0.6)) { const gap = h.strip.up[h.i] - st.up[i]; if (h.strip !== st && gap > 2) low = Math.min(low, gap); } return low; }
 

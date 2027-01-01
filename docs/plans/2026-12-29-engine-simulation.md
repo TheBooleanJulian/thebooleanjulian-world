@@ -92,3 +92,16 @@ Fixed before the code was written. None may be loosened to pass; one that is wro
 | W1 | Listening page in a real browser: every voice picked in turn, old and new, the automatic run | sound from both, no console errors |
 
 Not covered by any of this: whether it sounds good, which is Julian's to judge, and the cost on a phone, which is unmeasured until a phone runs it.
+
+## Wired into the game's sound (2 January 2027)
+
+`CarSound` keeps its names and meanings. `driven.ts` plays the vehicle fitted by `setVoice()` or `setEngine()` live, on the road and in the garage.
+
+- **Loops stay.** They play until the worklet has loaded, and for good if it fails, or if its cost is above 90 % of real time once or 45 % in
+  two readings running (a reading comes every two seconds). A console warning says which.
+- **Loudness.** `tools/match-levels.mjs` puts loops and live voice through the listening page's automatic run and writes the difference, one
+  constant for each voice, to `sim/levels.ts`. Loops start at random points and add up or cancel by chance, so theirs is the mean of eight starts. So the average matches. The approved sound has a wider range, so its idle is quieter than the loops'.
+- **Passing traffic** plays three loops from `loops.ts`, made one at a time just after the sound starts.
+- **From the car to the model:** the redline and idle are the vehicle's own. Below 70 % of idle nothing burns, so a starter turns a dead engine.
+  The throttle is shut for 0.15 s at a gear change. Without the pedal, a motor brakes in step with how fast the car slows. `ev`, which has no
+  motor of its own, plays the `rear` one.
