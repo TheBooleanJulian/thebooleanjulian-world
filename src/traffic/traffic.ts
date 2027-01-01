@@ -55,8 +55,17 @@ interface Spot { strip: Strip; s: number; lat: number }
 const inset = (st: Strip, s: number, lat: number) => frameAt(st, s).half - lat;
 /** How far outside a strip's lanes a spot is; 0 when it is well inside. */
 const off = (p: Spot) => Math.max(0, Math.abs(p.lat) - frameAt(p.strip, p.s).half + 1.6);
-/** back: how far a trailer reaches behind the vehicle's own back, in metres. */
-interface Mover { spots: Spot[]; speed: number; length: number; width: number; strip?: Strip; lane?: number; want?: number; back?: number }
+/** back: how far a trailer reaches behind the vehicle's own back, in metres. still: seconds it has stood. span: how much of the road one that was hit takes up along and across it, however it lies; only those have it. */
+interface Mover { spots: Spot[]; speed: number; length: number; width: number; strip?: Strip; lane?: number; want?: number; back?: number; still?: number; span?: { length: number; width: number } }
+/** How much of the road it takes up, along it and across it. */
+const long = (o: Mover) => o.span?.length ?? o.length, broad = (o: Mover) => o.span?.width ?? o.width;
+/** The ground a vehicle covers along its own length and width, and the middle of it: one on its side lies beside where its wheels were. */
+export function footprint(c: { x: number; z: number; yaw: number; roll?: number; length: number; width: number; model: Design }) {
+  const r = c.roll ?? 0, sin = Math.sin(r), high = size(c.model).height, off = -sin * high / 2;
+  return { x: c.x + Math.cos(c.yaw) * off, z: c.z - Math.sin(c.yaw) * off, length: c.length, width: Math.abs(Math.cos(r)) * c.width + Math.abs(sin) * high };
+}
+/** In the way for good, as far as the driver behind can tell: a wreck, or a car that has stood for a while. */
+const halted = (o: Mover) => o.speed < 0.5 && (!!o.span || (o.still ?? 0) > 3);
 /** A race rival: drives the route instead of wandering. top: metres per second on a clear road. push: a small nudge that keeps the race close. held: waiting for the start. */
 export interface Racer { name: string; paint: number; route: Route; leg: number; top: number; push: number; held: boolean;
   /** 0 to 1: how late it brakes, how small a gap it takes and how hard it defends. guard: until when it covers the player's lane. */
@@ -73,6 +82,8 @@ export interface Vehicle extends Mover {
   nextLook: number; seen: Set<Strip>; exit: boolean;
   /** Someone is alongside, so don't drift that way yet. */
   pinned: boolean;
+  /** Its lane is blocked and it waits to get into this one; how sharply it steers out, in metres across for each metre along; and whom it lets in from a blocked lane, from when, and until when it lets in nobody else. */
+  wait?: number; swerve?: number; /** Backing away from what it stands too close behind. */ reverse?: boolean; /** How fast it moves sideways in its road, in m/s. */ across?: number; /** Keeping to one side of its lane, by so many metres, until it is past something that reaches into it. */ aside?: { by: number; past: Mover }; let?: { id: number; from: number; till: number };
   /** Where in its lane it rides, in metres to the median side; and a motorcycle squeezing between the lanes in a jam. */
   ride: number; filter: boolean;
   /** A bicycle or e-scooter: stays on town roads. */
@@ -118,6 +129,8 @@ export interface Player { x: number; y: number; z: number; vx: number; vz: numbe
 const NEAR = 130, FAR = 850, GAP = 5, TICK = 0.1;
 /** The hardest a car brakes (think() holds it to -8 m/s� at most): a car spawned behind another must be able to stop for it at this rate. */
 const HARD_BRAKE = 8;
+/** Metres left behind a wreck or a stopped car, so that there is room to steer out past it. */
+const STEER_OUT = 12;
 /** Metres before the end of a merging expressway where traffic starts to line up. */
 const ZIP = 260;
 /** Lane 0 is the fast lane beside the median. Lanes come and go on the left, so the others keep their number. */
@@ -170,18 +183,24 @@ export class Traffic {
     for (const h of this.index.at(x, z, 0.4)) if (Math.abs(h.y - y) < 1.2 && h.strip.tx[h.i] * hx + h.strip.tz[h.i] * hz > 0.6) out.push({ strip: h.strip, s: h.s, lat: h.lateral });
     return out;
   }
+  /** Where one that was hit lies, whichever way it faces and whether or not it is on its wheels, and how much of the road it takes up. */
+  private lying(c: Vehicle): Spot[] {
+    const out: Spot[] = [], y = c.shove?.ground ?? c.y, box = footprint(c); c.span = { length: box.length, width: box.width };
+    for (const h of this.index.at(box.x, box.z, 1)) if (Math.abs(h.y - y) < 1.2) { if (!out.length) { const along = Math.abs(h.strip.tx[h.i] * -Math.sin(c.yaw) + h.strip.tz[h.i] * -Math.cos(c.yaw)), across = Math.sqrt(Math.max(0, 1 - along * along)); c.span = { length: along * box.length + across * box.width, width: across * box.length + along * box.width }; } out.push({ strip: h.strip, s: h.s, lat: h.lateral }); }
+    return out;
+  }
   /** How far a spot is ahead of `s` on a strip, also across the join with the road before or after it. */
   private ahead(p: Spot, strip: Strip, s: number): number | null {
     if (p.strip === strip) return p.s - s; const on = this.leads.get(strip), into = this.leads.get(p.strip);
     if (on?.strip === p.strip && p.s < 200) return strip.s[strip.n - 1] - s + p.s - on.s;
     if (into?.strip === strip && s < 200) return -(p.strip.s[p.strip.n - 1] - p.s + s - into.s); return null;
   }
-  /** Nearest vehicle ahead (dir 1) or behind (dir -1) that overlaps a path at `lat`. gap is bumper to bumper. */
-  private nearest(me: Mover, strip: Strip, s: number, lat: number, dir: 1 | -1, reach: number): { gap: number; car: Mover } | null {
+  /** Nearest vehicle ahead (dir 1) or behind (dir -1) that overlaps a path at `lat`. gap is bumper to bumper. give: how far it could keep aside for one that stands. */
+  private nearest(me: Mover, strip: Strip, s: number, lat: number, dir: 1 | -1, reach: number, give = 0): { gap: number; car: Mover } | null {
     let best: { gap: number; car: Mover } | null = null; const mine = inset(strip, s, lat);
     const look = (o: Mover) => { if (o === me) return; for (const p of o.spots) { const far = this.ahead(p, strip, s); if (far === null) continue; const d = far * dir; if (d < 0 || d > reach + 12) continue;
-      const wide = (o.width + me.width) / 2 + 0.35, moving = o.want !== o.lane && o.strip === p.strip; // someone moving into this path counts already
-      if (Math.abs(inset(p.strip, p.s, p.lat) - mine) > wide && !(moving && Math.abs(MARGIN + (o.want! + 0.5) * LANE - mine) < wide)) continue; const gap = d - (o.length + me.length) / 2 - (dir > 0 ? o.back ?? 0 : me.back ?? 0); if (!best || gap < best.gap) best = { gap, car: o }; } };
+      const wide = (broad(o) + me.width) / 2 + 0.35 - (give && halted(o) ? give : 0), moving = !o.span && o.want !== o.lane && o.strip === p.strip && !((o as Vehicle).swerve && o.speed < 0.3 && (o.still ?? 0) > 1.5 && !(me as Vehicle).filter /* it can't get out yet: only a motorcycle between the lanes waits for it */); // someone moving into this path counts already
+      if (Math.abs(inset(p.strip, p.s, p.lat) - mine) > wide && !(moving && Math.abs(MARGIN + (o.want! + 0.5) * LANE - mine) < wide + ((me as Vehicle).filter ? 0.5 : 0) /* it comes across the line that a motorcycle rides on */)) continue; const gap = d - (long(o) + me.length) / 2 - (dir > 0 ? o.back ?? 0 : me.back ?? 0); if (!best || gap < best.gap) best = { gap, car: o }; } };
     for (const o of this.by.get(strip) ?? []) look(o); for (const n of this.beside.get(strip) ?? []) for (const o of this.by.get(n) ?? []) if (!o.spots.some(p => p.strip === strip)) look(o); look(this.player); return best;
   }
 
@@ -190,7 +209,7 @@ export class Traffic {
   /** The strips that run into this one or that it runs into: ahead() sees across those joins. */
   private beside = new Map<Strip, Strip[]>();
   private sort() { this.by.clear(); for (const c of this.cars) this.file(c);
-    for (const g of this.guests) { g.spots = this.spots(g.x, g.y, g.z, -Math.sin(g.yaw), -Math.cos(g.yaw)); const p = g.spots[0]; if (!p) continue; g.strip = p.strip; g.s = p.s; g.lat = p.lat; g.lane = g.want = clamp(Math.floor((frameAt(p.strip, p.s).half - MARGIN - p.lat) / LANE), 0, lanesAt(p.strip, p.s) - 1); this.file(g); } }
+    for (const g of this.guests) { g.spots = this.spots(g.x, g.y, g.z, -Math.sin(g.yaw), -Math.cos(g.yaw)); const p = g.spots[0]; if (!p) continue; g.strip = p.strip; g.s = p.s; g.lat = p.lat; g.still = g.speed < 0.3 ? (g.still ?? 0) + TICK : 0; g.lane = g.want = clamp(Math.floor((frameAt(p.strip, p.s).half - MARGIN - p.lat) / LANE), 0, lanesAt(p.strip, p.s) - 1); this.file(g); } }
   private file(c: Vehicle) { let last: Strip | null = null; for (const p of c.spots) { if (p.strip === last) continue; last = p.strip; const l = this.by.get(p.strip); if (!l) this.by.set(p.strip, [c]); else if (l[l.length - 1] !== c) l.push(c); } }
   private join(c: Vehicle) { this.cars.push(c); this.file(c); }
   /** What the player is following in their lane, if anything. */
@@ -284,15 +303,25 @@ export class Traffic {
     /* Ordinary drivers are gentle. Rivals pull like the player's car, brake later and follow closer. */
     const pull = g ? Math.min(6, 150 / Math.max(c.speed, 1)) : 1.4, brake = g ? 5 + g.nerve : 2.6, follow = g ? 0.42 - g.nerve * 0.16 : 1.3 + this.wet * 0.5, room = g ? 3 - g.nerve * 0.6 : GAP;
     const want = this.cruise(c), quick = c.kind === RIDERS.moto ? 1.8 : 1; let accel = pull * quick * (1 - (c.speed / want) ** 4); if (c.speed > want) accel = Math.max(accel, g ? -6 : -2);
-    const hold = (gap: number, speed: number) => { const close = c.speed - speed, need = room + c.speed * follow + (c.speed * close) / (2 * Math.sqrt(pull * brake)); accel = Math.min(accel, gap < 1 ? -8 : pull * (1 - (c.speed / want) ** 4 - (Math.max(room, need) / gap) ** 2)); };
-    let blocked = false;
+    const hold = (gap: number, speed: number, space = room) => { const close = c.speed - speed, need = space + c.speed * follow + (c.speed * close) / (2 * Math.sqrt(pull * brake)); accel = Math.min(accel, gap < 1 ? -8 : pull * (1 - (c.speed / want) ** 4 - (Math.max(space, need) / gap) ** 2)); };
+    let blocked = false, stop = Infinity; let near = Infinity; /* how far to a wreck or a stopped car in its way, and to one it only has to keep aside for */ const was = c.pinned; /* someone is beside it: it can't steer out yet */
     // A taxi on a town road now and then pulls in at the kerb for a fare, with its hazard lights on, and drives on hired.
     const cab = c.taxi; if (cab && cab.stopAt === null && !cab.hired && isTown(c.strip) && c.lane === lanesAt(c.strip, c.s) - 1 && c.strip.s[c.strip.n - 1] - c.s > 200 && this.rnd() < 0.004) { cab.stopAt = c.s + 50 + this.rnd() * 40; c.ride = -(LANE / 2 - c.width / 2 - 0.2); }
     if (cab && cab.stopAt !== null) { const left = cab.stopAt - c.s; c.hazard = left < 40; hold(Math.max(left, 0.5), 0); if (c.speed < 0.3 && left < 4 && (cab.wait += TICK) > 12) { cab.hired = true; cab.stopAt = null; cab.wait = 0; c.hazard = false; c.ride = 0; } }
     // A motorcycle in a jam squeezes between the lanes on the median side, slowly, and goes back into its lane once it clears.
-    if (c.kind === RIDERS.moto && !g) { const many = lanesAt(c.strip, c.s), f = this.nearest(c, c.strip, c.s, laneAt(c.strip, c.s, c.lane), 1, 30); c.filter = c.lane > 0 && c.want === c.lane && !!f && f.car.speed < 5 && many > 1; }
-    for (const p of c.spots) { const f = this.nearest(c, p.strip, p.s, p.lat, 1, 20 + c.speed * 4.5); if (f) { hold(f.gap, f.car.speed); if (p.strip === c.strip && f.car.speed < want - 1.5 && f.gap < 18 + c.speed * 1.6) blocked = true; } }
-    if (c.want !== c.lane) { const f = this.nearest(c, c.strip, c.s, laneAt(c.strip, c.s, c.want), 1, 20 + c.speed * 4.5); if (f) hold(f.gap, f.car.speed); }
+    if (c.kind === RIDERS.moto && !g) { const many = lanesAt(c.strip, c.s), f = this.nearest(c, c.strip, c.s, laneAt(c.strip, c.s, c.lane), 1, 30); c.filter = c.lane > 0 && c.want === c.lane && !!f && f.car.speed < 5 && many > 1 && !f.car.span && f.car !== this.player; }
+    for (const p of c.spots) { const f = this.nearest(c, p.strip, p.s, p.lat, 1, 20 + c.speed * 4.5); if (!f) continue;
+      // Behind a wreck or a stopped car it leaves room to steer out, and then uses that room.
+      const by = !g && !c.filter && halted(f.car) && p.strip === c.strip && c.want === c.lane ? this.keepAside(c, f.car) : 0; if (by) { c.aside = { by, past: f.car }; c.swerve = 0.5; near = Math.min(near, f.gap); hold(f.gap, f.car.speed, was ? STEER_OUT : c.speed < 4 ? 1.5 : room); continue; }
+      if (!g && halted(f.car)) { hold(f.gap, f.car.speed, c.want === c.lane || was ? STEER_OUT : c.speed < 4 ? 1.5 : room); stop = Math.min(stop, f.gap); } else hold(f.gap, f.car.speed);
+      if (p.strip === c.strip && f.car.speed < want - 1.5 && f.gap < 18 + c.speed * 1.6) blocked = true; }
+    if (c.aside) { const o = c.aside.past, p = o.spots.find(q => q.strip === c.strip), d = p ? this.ahead(p, c.strip, c.s) : null; if (d === null || !halted(o) || c.want !== c.lane || d < -(long(o) + c.length) / 2 - 1 - (c.back ?? 0)) c.aside = undefined; }
+    c.swerve = c.aside ? 0.5 : stop < Infinity && c.want !== c.lane ? clamp(2.8 / Math.max(stop - 1.5, 0.1), 0.3, 0.9) : undefined; if (stop === Infinity) c.wait = undefined;
+    // Too close to steer out at all: it backs up first, if it has the room.
+    c.reverse = !g && c.want === c.lane && c.still > 3 && (stop < (c.reverse ? 7 : 4.5) || near < (c.reverse ? 4 : 1.2)) && (this.nearest(c, c.strip, c.s, c.lat, -1, 12)?.gap ?? 99) > 3.5;
+    // No room to get out after all: back to waiting, so that nobody in the next lane waits for it.
+    if (stop < Infinity && stop > 1 && c.want !== c.lane && c.still > 4) { c.want = c.lane; c.still = 0; c.nextLook = time + 2; }
+    if (c.want !== c.lane) { const f = this.nearest(c, c.strip, c.s, laneAt(c.strip, c.s, c.want), 1, 20 + c.speed * 4.5, stop < Infinity ? this.berth(c) : 0); if (f) hold(f.gap, f.car.speed, stop < Infinity && c.speed < 4 ? 2 : room); }
     // Joining from a slip road: give way to anyone alongside.
     if (c.strip.kind === 'ramp') for (const p of c.spots) if (p.strip.kind === 'carriageway' && c.s > c.strip.s[c.strip.n - 1] * 0.5) for (const o of [...this.cars, ...this.guests, this.player]) if (o !== c) for (const q of o.spots)
       if (q.strip === p.strip && !o.spots.some(r => r.strip === c.strip) && Math.abs(q.lat - p.lat) < 4.2 && q.s - p.s < o.length / 2 + c.length / 2 && q.s - p.s > -9 - c.length) { const gap = q.s - p.s; accel = Math.min(accel, gap > -4 || o.speed > c.speed ? -2.2 : accel); }
@@ -303,8 +332,11 @@ export class Traffic {
     // Only from behind them: a car already alongside drives on, or neither could move.
     if (!g) for (const o of this.by.get(c.strip) ?? []) if (o !== c && !o.racer && o.strip === c.strip && o.lane === c.lane + 1 && o.want === o.lane && o.still > 2) { const d = o.s - c.s;
       if (d - (o.length + c.length) / 2 > 2 && d < 30 + c.speed * 2 && this.laneEnds(o.strip, o.s, o.lane) < 150) hold(Math.max(d - (o.length + c.length) / 2 - 8, 0.5), 0); }
-    const drift = laneAt(c.strip, c.s, c.want) - c.lat; c.pinned = false;
-    if (Math.abs(drift) > 0.3) for (const o of [...this.cars, ...this.guests, this.player]) if (o !== c) for (const p of o.spots) { const d = this.ahead(p, c.strip, c.s); if (d !== null && Math.abs(d) < (o.length + c.length) / 2 + 3 && (p.lat - c.lat) * drift > 0 && Math.abs(p.lat - c.lat) < (o.width + c.width) / 2 + 0.9) { c.pinned = true; if (d >= -2) accel = Math.min(accel, -1.2); } }
+    // Someone just ahead whose lane is blocked wants in here: each driver lets in one, as where lanes merge, and then drives on.
+    if (!g && stop === Infinity) for (const o of this.by.get(c.strip) ?? []) if (o !== c && !o.loose && o.strip === c.strip && o.wait === c.lane && o.want === o.lane) { const gap = o.s - c.s - (o.length + c.length) / 2 - (o.back ?? 0);
+      if (gap < 2 || gap > 20 + c.speed * 2.5) continue; if (c.let?.id !== o.id) { if (c.let && this.clock < c.let.till) continue; c.let = { id: o.id, from: this.clock, till: this.clock + 15 }; } if (this.clock - c.let.from < 8) hold(gap, 0, 6); }
+    const drift = laneAt(c.strip, c.s, c.want) - c.lat, crawls = c.speed < 3, along = crawls ? 1 : 3, across = crawls ? 0.35 : 0.9; c.pinned = false;
+    if (Math.abs(drift) > 0.3) for (const o of [...this.cars, ...this.guests, this.player]) if (o !== c) for (const p of o.spots) { const d = this.ahead(p, c.strip, c.s); if (d !== null && Math.abs(d) < (long(o) + c.length) / 2 + along + ((o as Vehicle).filter && d < 0 ? o.speed * 1.5 : 0) /* a motorcycle coming up between the lanes */ && (p.lat - c.lat) * drift > 0 && Math.abs(p.lat - c.lat) < (broad(o) + c.width) / 2 + across) { c.pinned = true; if (d >= -2 && (!crawls || c.want !== c.lane)) accel = Math.min(accel, -1.2); } }
     // Lane changes: only when stuck, and only into a real gap.
     const st = c.strip, many = lanesAt(st, c.s), ends = !g && c.want === c.lane && c.lane > 0 ? this.laneEnds(st, c.s, c.lane) : Infinity, ending = ends < 320;
     // Where junction links cross on the level, a rider gives way to another one about to cross its path; the lower number goes first.
@@ -313,17 +345,18 @@ export class Traffic {
     if (c.town) { c.want = c.lane = many - 1; c.signal = 0; c.accel = clamp(accel, -6, 1.2); c.braking = c.accel < -0.9 || c.speed < 0.3; return; } // bicycles and e-scooters keep to the kerb
     if (ends < 150 && !(c.exit && this.slipAhead(st, c.s, c.seen))) hold(Math.max(ends - 12 - c.length / 2, 0.5), 0);
     if (g) this.pickLane(c, g, time, hold);
-    else if ((time > c.nextLook || (c.yieldUntil ?? 0) > time) && c.want === c.lane && !c.filter && !c.hazard) {
+    else if ((time > c.nextLook || (c.yieldUntil ?? 0) > time || (stop < Infinity && time > c.nextLook - 2)) && c.want === c.lane && !c.filter && !c.hazard) {
+      const round = stop < Infinity ? this.waysRound(c, stop) : null; c.wait = round?.[0];
       const left = st.s[st.n - 1] - c.s;
       c.nextLook = time + (ending ? 0.4 : (c.kind === RIDERS.moto || c.taxi ? 0.8 : 1.5) + this.rnd() * 3);
-      if (left > 90 || ending) for (const lane of ending ? [c.lane - 1] : (c.yieldUntil ?? 0) > time ? [c.lane + 1] : blocked && !c.kind.slow ? [c.lane - 1, c.lane + 1] : this.rnd() < (c.kind.slow || c.exit ? 0.5 : 0.12) ? [c.lane + 1] : []) {
-        if (lane < 0 || lane >= many || (lane > c.lane && this.laneEnds(st, c.s, lane) < 400)) continue; const lat = laneAt(st, c.s, lane), a = this.nearest(c, st, c.s, lat, 1, 90), b = this.nearest(c, st, c.s, lat, -1, 90);
+      if (left > 90 || ending || round) for (const lane of round ? round : ending ? [c.lane - 1] : (c.yieldUntil ?? 0) > time ? [c.lane + 1] : blocked && !c.kind.slow ? [c.lane - 1, c.lane + 1] : this.rnd() < (c.kind.slow || c.exit ? 0.5 : 0.12) ? [c.lane + 1] : []) {
+        if (lane < 0 || lane >= many || (!round && lane > c.lane && this.laneEnds(st, c.s, lane) < 400)) continue; const lat = laneAt(st, c.s, lane), a = this.nearest(c, st, c.s, lat, 1, 90, round ? this.berth(c) : 0), b = this.nearest(c, st, c.s, lat, -1, 90);
         // Where a lane ends, a car that has stopped behind to let this one in only needs a little room.
         const waved = (o: Mover, d: number) => ending && o.speed < 0.5 && d < 0;
-        const side = [...this.cars, ...this.guests].some(o => o !== c && o.spots.some(p => { const d = this.ahead(p, st, c.s); return d !== null && Math.abs(d) < (o.length + c.length) / 2 + (o.back ?? 0) + (c.back ?? 0) + (waved(o, d) ? 2.5 : 6) && o.strip === p.strip && o.want === lane; }));
-        if (side || (a && a.gap < 9 + c.speed * 0.8 + Math.max(0, c.speed - a.car.speed) * 3) || (b && b.gap < (waved(b.car, -1) ? 2.5 : 9) + Math.max(0, b.car.speed - c.speed) * (ending ? 2.5 : 4))) continue;
+        const side = [...this.cars, ...this.guests].some(o => o !== c && o.spots.some(p => { const d = this.ahead(p, st, c.s); return d !== null && Math.abs(d) < (long(o) + c.length) / 2 + (o.back ?? 0) + (c.back ?? 0) + (waved(o, d) || round ? 2.5 : 6) && (o.span || (o as Vehicle).filter ? Math.abs(p.lat - lat) < (broad(o) + c.width) / 2 + 0.35 : o.strip === p.strip && o.want === lane); }));
+        if (side || (a && a.gap < 9 + c.speed * 0.8 + Math.max(0, c.speed - a.car.speed) * 3) || (b && b.gap < (waved(b.car, -1) ? 2.5 : round ? 4 : 9) + Math.max(0, b.car.speed - c.speed) * (ending || round ? 2.5 : 4))) continue;
         if (lane > c.lane) c.yieldUntil = 0; // moved over once for the player behind; that is enough
-        c.want = lane; break;
+        c.want = lane; c.wait = undefined; c.still = 0; break;
       }
     }
     const onSlip = st.kind === 'ramp' && c.spots.some(p => p.strip.kind === 'carriageway'); // moving across: lane numbers count from the right
@@ -353,6 +386,17 @@ export class Traffic {
       if (side || (a && a.gap < 4 - g.nerve + Math.max(0, c.speed - a.car.speed) * (0.95 - g.nerve * 0.2)) || (b && b.gap < 4 - g.nerve + Math.max(0, b.car.speed - c.speed) * (1.2 - g.nerve * 0.3))) continue; const w = worth(lane); if (w > best) { best = w; pick = lane; } }
     c.want = pick;
   }
+  /** How far it may keep from the middle of its lane, and how far from where it rides it must go to get past one that stands partly in it: metres to the median side, or 0 if that would not do. */
+  private berth(c: Mover) { return Math.max(0, (LANE - c.width) / 2 - 0.05); }
+  private keepAside(c: Vehicle, o: Mover): number {
+    const p = o.spots.find(q => q.strip === c.strip); if (!p) return 0; const off = frameAt(c.strip, c.s).half - inset(p.strip, p.s, p.lat) - laneAt(c.strip, c.s, c.lane), clear = (broad(o) + c.width) / 2 + 0.4, to = off > 0 ? off - clear : off + clear;
+    return Math.abs(to) <= this.berth(c) ? to - c.ride : 0;
+  }
+  /** The lanes beside this one that lead past what blocks it `stop` metres ahead, the clearer first: those free there, or else those on the way to a free one with room to stop and go on across. */
+  private waysRound(c: Vehicle, stop: number): number[] {
+    const st = c.strip, many = lanesAt(st, c.s), free = (lane: number) => { if (lane < 0 || lane >= many || this.laneEnds(st, c.s, lane) < stop + 60) return 0; const f = this.nearest(c, st, c.s, laneAt(st, c.s, lane), 1, stop + 60, this.berth(c)); return f && halted(f.car) ? f.gap : Infinity; };
+    return [-1, 1].map(by => { const room = free(c.lane + by); return { lane: c.lane + by, room: room > stop + 25 ? room : room > 10 && [2, 3, 4].some(k => free(c.lane + by * k) === Infinity) ? 1 : 0 }; }).filter(o => o.room > 0).sort((a, b) => b.room - a.room).map(o => o.lane);
+  }
   private move(c: Vehicle, p: Spot) {
     const g = c.racer; if (g) { const k = g.route.legs.findIndex((l, i) => i > g.leg && l.strip === p.strip); if (k > 0) g.leg = k; }
     c.strip = p.strip; c.s = p.s; c.lat = p.lat; let best = 0; for (let k = 1; k < lanesAt(p.strip, p.s); k++) if (Math.abs(laneAt(p.strip, p.s, k) - p.lat) < Math.abs(laneAt(p.strip, p.s, best) - p.lat)) best = k;
@@ -375,7 +419,8 @@ export class Traffic {
     if (tick) {
       const v = Math.hypot(p.vx, p.vz), q = this.player; q.speed = v; q.length = p.length; q.width = p.width; q.spots = [];
       for (const h of this.index.at(p.x, p.z, 0.4)) if (Math.abs(h.y - p.y) < 1.8) { q.spots.push({ strip: h.strip, s: h.s, lat: h.lateral }); q.speed = p.vx * h.strip.tx[h.i] + p.vz * h.strip.tz[h.i]; }
-      for (const c of this.cars) c.spots = this.spots(c.x, c.y, c.z, -Math.sin(c.yaw), -Math.cos(c.yaw));
+      q.still = v < 0.3 ? (q.still ?? 0) + TICK : 0;
+      for (const c of this.cars) { if (c.loose) { c.spots = this.lying(c); c.wait = c.across = undefined; } else { c.spots = this.spots(c.x, c.y, c.z, -Math.sin(c.yaw), -Math.cos(c.yaw)); c.span = undefined; } }
       this.sort(); this.ticks++;
       // Out of sight, drivers think half as often.
       for (const c of this.cars) if (!c.loose && c.from === undefined && !(this.world && !c.body && !c.racer && (c.id + this.ticks) % 2 && Math.hypot(c.x - p.x, c.z - p.z) > 260)) this.think(c, this.clock);
@@ -385,8 +430,8 @@ export class Traffic {
       const c = this.cars[i]; if (c.from !== undefined) { this.glide(c, dt0, p); continue; } if (c.loose) { this.slide(c, dt0); continue; }
       // Beyond the reach of the physics, a vehicle works out its path every fourth step and glides straight in between.
       let dt = dt0; if (this.world && !c.body && !c.racer && dt0 < 0.012) { c.due = (c.due ?? 0) + dt0; if ((this.steps + c.id) % 4 && c.due < 0.05) { c.x += c.vx * dt0; c.z += c.vz * dt0; continue; } dt = c.due; c.x -= c.vx * (dt - dt0); c.z -= c.vz * (dt - dt0); } c.due = 0;
-      c.speed = Math.max(0, c.speed + c.accel * dt); const wide = frameAt(c.strip, c.s).half; c.s += c.speed * dt; c.lat += frameAt(c.strip, c.s).half - wide; /* keep station from the median as the road widens */ c.still = c.speed < 0.3 ? c.still + dt : 0;
-      const goal = laneAt(c.strip, c.s, c.want) + c.ride + (c.filter ? LANE / 2 - c.ride : 0), move = goal - c.lat, rate = Math.min(c.racer ? 3.4 + c.racer.nerve * 1.4 : 1.5, 0.25 + c.speed * 0.08, c.speed * 0.3) * dt; /* wheels only take it sideways while it rolls */ c.rolled = (c.rolled ?? 0) + c.speed * dt; const sway = c.pinned ? 0 : clamp(move * 1.2 * dt, -rate, rate); c.lat += sway;
+      c.speed = Math.max(0, c.speed + c.accel * dt); const wide = frameAt(c.strip, c.s).half; c.s += c.speed * dt; if (c.reverse) { c.s = Math.max(1, c.s - 0.9 * dt); c.rolled = (c.rolled ?? 0) - 0.9 * dt; } c.lat += frameAt(c.strip, c.s).half - wide; /* keep station from the median as the road widens */ c.still = c.speed < 0.3 ? c.still + dt : 0;
+      const goal = laneAt(c.strip, c.s, c.want) + c.ride + (c.aside?.by ?? 0) + (c.filter ? LANE / 2 - c.ride : 0), move = goal - c.lat, rate = (c.swerve && c.speed < 5 ? Math.min(1.5, c.speed * c.swerve) : Math.min(c.racer ? 3.4 + c.racer.nerve * 1.4 : 1.5, 0.25 + c.speed * 0.08, c.speed * 0.3)) * dt; /* wheels only take it sideways while it rolls */ c.rolled = (c.rolled ?? 0) + c.speed * dt; let sway = c.pinned ? 0 : clamp(move * 1.2 * dt, -rate, rate); /* the wheel is turned, not snapped: a jump in heading would swing a trailer into its own cab */ if (c.trailer) { const had = (c.across ?? 0) * dt, most = (c.pinned ? 8 : 4) * dt * dt; sway = clamp(sway, had - most, had + most); c.across = sway / dt; } c.lat += sway;
       const edge = frameAt(c.strip, c.s).half - c.width / 2 - 0.3; c.lat = clamp(c.lat, -edge, edge);
       if (Math.abs(move) < 0.25) c.lane = c.want;
       const most = lanesAt(c.strip, c.s) - 1; if (c.want > most && c.pinned === false && Math.abs(laneAt(c.strip, c.s, most) - c.lat) < LANE * 0.6) c.want = c.lane = most;
@@ -473,7 +518,7 @@ export class Traffic {
   private steerTrailer(tr: Trailer) {
     const t = TRAILERS[tr.box], rot = { x: 0, y: Math.sin(tr.yaw / 2), z: 0, w: Math.cos(tr.yaw / 2) };
     if (!tr.body) { tr.body = this.world!.createRigidBody(RAPIER.RigidBodyDesc.dynamic().setGravityScale(0).enabledRotations(false, true, false).setCanSleep(false).setTranslation(tr.x, tr.y, tr.z).setRotation(rot));
-      this.world!.createCollider(RAPIER.ColliderDesc.roundCuboid(t.W / 2 - 0.1, 1.8, t.L / 2 - 0.1, 0.1).setTranslation(0, 2.2, 0).setMass(t.box === 40 ? 14000 : 9000).setCollisionGroups(GROUP.car).setFriction(0.3).setRestitution(0.1), tr.body); }
+      this.world!.createCollider(RAPIER.ColliderDesc.roundCuboid(t.W / 2 - 0.1, 1.8, t.L / 2 - 0.4, 0.1).setTranslation(0, 2.2, 0.3) /* clear of its own cab in front when the two turn */.setMass(t.box === 40 ? 14000 : 9000).setCollisionGroups(GROUP.car).setFriction(0.3).setRestitution(0.1), tr.body); }
     tr.body.setTranslation({ x: tr.x, y: tr.y, z: tr.z }, true); tr.body.setRotation(rot, true); tr.body.setLinvel({ x: tr.vx, y: 0, z: tr.vz }, true); tr.body.setAngvel({ x: 0, y: 0, z: 0 }, true);
   }
   /** Whether the player's car is against this vehicle just now. */

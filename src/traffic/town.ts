@@ -10,7 +10,7 @@ import { throats } from '../roads/street-chunk.ts';
 import { StripIndex, type Strip } from '../roads/strip.ts';
 import { pick as pickModel, DESIGNS, size, TAXI_MODELS, taxiPaint, weighted, type Design } from './designs.ts';
 import { busFor, OFF } from './services.ts';
-import { KINDS, RIDERS, Traffic, type Kind, type Player, type Vehicle } from './traffic.ts';
+import { footprint, KINDS, RIDERS, Traffic, type Kind, type Player, type Vehicle } from './traffic.ts';
 
 /** A square of the map with its streets, lights and bus stops: what Island hands out. */
 export interface Block { key: string; strips: Strip[]; tile: { signals: Signal[]; stops: Stop[] } }
@@ -20,7 +20,9 @@ interface Leg { strip: Strip; dir: 1 | -1 }
 interface Point { x: number; z: number; y: number; d: number; cap: number }
 /** A place to stop: a light (while it isn't green), a give-way line, or a bus stop. */
 interface Halt { d: number; light?: Signal; give?: { x: number; z: number; rank: number; strips: Strip[] }; stop?: boolean; done?: boolean; since?: number }
-export interface Townsman extends Vehicle { pts: Point[]; at: number; halts: Halt[]; leg: Leg; lat0: number; ended: boolean; dist: number; turns: { from: number; to: number; way: number }[]; /** Pushed off its path by a knock, and easing back. */ ox: number; oz: number; stuck: number; /** Where its last light was, in metres along its path. */ passed: number; /** Whom it waits for (-1: nobody, or the player), and until when it squeezes past those standing still. */ by: number; free: number }
+export interface Townsman extends Vehicle { pts: Point[]; at: number; halts: Halt[]; leg: Leg; lat0: number; ended: boolean; dist: number; turns: { from: number; to: number; way: number }[]; /** Pushed off its path by a knock, and easing back. */ ox: number; oz: number; stuck: number; /** Where its last light was, in metres along its path. */ passed: number; /** Whom it waits for (-1: nobody, or the player), and until when it squeezes past those standing still. */ by: number; free: number; /** Until where along its path it is steering past something that stands in its lane, and where to the side it waits to go for that. */ past?: number; aim?: { x: number; z: number }; /** What it stands behind. */ why?: Seen }
+/** Something on the road as the drivers see it. */
+interface Seen { x: number; y: number; z: number; yaw: number; length: number; width: number; speed: number; id: number; car?: Townsman; /** It stands there for good, as far as they can tell. */ dead: boolean }
 const REACH = 340, GONE = 430, TICK = 0.1, SPEEDS = [15.5, 15, 14, 13, 11.5, 9.5, 5.5], clamp = (v: number, a: number, b: number) => Math.max(a, Math.min(b, v));
 const node = (x: number, z: number) => `${Math.round(x * 5)},${Math.round(z * 5)}`;
 /** Which way a leg heads where it starts (0) or ends (1). */
@@ -111,6 +113,31 @@ export class Town extends Traffic {
     c.x = (a.x + b.x) / 2 + c.ox; c.z = (a.z + b.z) / 2 + c.oz; c.y = (a.y + b.y) / 2; c.yaw = Math.atan2(-dx, -dz); c.pitch = Math.atan2(a.y - b.y, Math.hypot(dx, dz)); c.strip = c.leg.strip;
   }
   private limit(c: Townsman) { const r = c.leg.strip.street!.rank; let v = Math.min(SPEEDS[r] * (this.pace * 0.5 + 0.5), c.kind.speed) * c.eager * (1 - this.wet * 0.15); for (let d = 0; d < 34; d += 3) v = Math.min(v, Math.sqrt(this.on(c, c.at + d).cap ** 2 + 2 * 1.9 * Math.max(0, d - 3))); return v; }
+  private stood = new WeakMap<object, number>(); private around: Seen[] = [];
+  /** Everything on the roads, once for all drivers. The player counts as standing for good after a few seconds. */
+  private survey(p: Player) {
+    const out: Seen[] = [], me = this.stood, wait = (o: object, speed: number) => { const t = speed < 0.3 ? (me.get(o) ?? 0) + TICK : 0; me.set(o, t); return t > 4; }, put = (o: Vehicle, id: number, dead: boolean, car?: Townsman) => { const b = o.loose ? footprint(o) : o; out.push({ x: b.x, y: o.y, z: b.z, yaw: o.yaw, length: b.length, width: b.width, speed: o.speed, id, car, dead }); };
+    for (const o of this.astray) put(o, -1, o.speed < 0.5); for (const o of this.guests) put(o, -1, wait(o, o.speed)); for (const o of this.cars) put(o, o.id, o.loose && o.speed < 0.5, o);
+    const v = Math.hypot(p.vx, p.vz); out.push({ x: p.x, y: p.y - 0.5, z: p.z, yaw: v > 0.5 ? Math.atan2(-p.vx, -p.vz) : NaN, length: p.length, width: p.width, speed: v, id: -1, dead: wait(this, v) }); this.around = out;
+  }
+  /** What stands for good at the head of the queue this one is in, if that is why it has to wait. */
+  private root(o: Seen | null): Seen | null { for (let k = 0; k < 20 && o; k++) { if (o.dead) return o; if (o.speed > 0.5 || !o.car || o.car.why === undefined) return null; o = o.car.why; } return null; }
+  /** Steers past something that stands in its lane: into the next lane, or over the middle of the road if nobody comes the other way, and back again. Gives where it wants to go if it has to wait for room. */
+  private skirt(c: Townsman, o: Seen): boolean {
+    c.aim = undefined; const u = this.under(c); if (!u || c.ended) return false; const fx = -Math.sin(c.yaw), fz = -Math.cos(c.yaw), st = u.leg.strip, on = (q: { x: number; z: number }) => (q.x - c.x) * fx + (q.z - c.z) * fz, beside = (q: { x: number; z: number }) => (q.x - c.x) * -fz + (q.z - c.z) * fx;
+    const turn = Math.abs(Math.sin(o.yaw - c.yaw)) || 0, broad = o.width + (o.length - o.width) * turn, deep = o.length + (o.width - o.length) * turn, gap = on(o) - (deep + c.length) / 2, back = on(o) + (deep + c.length) / 2 + 1, ramp = clamp(gap - 1, 4, 16); if (gap < 2.5 || gap > 45 || back + 10 > st.s[st.n - 1] - u.dist) return false;
+    const i = Math.max(0, st.s.findIndex(s => s >= (u.leg.dir > 0 ? u.dist : st.s[st.n - 1] - u.dist))), many = lanesOf(u.leg, i), other: Leg = { strip: st, dir: u.leg.dir > 0 ? -1 : 1 }, facing = st.street!.one ? 0 : lanesOf(other, i); let lane = 0; for (let k = 1; k < many; k++) if (Math.abs(lateral(u.leg, i, k) - u.lat) < Math.abs(lateral(u.leg, i, lane) - u.lat)) lane = k;
+    const ways = [lane + 1, lane - 1].filter(k => k >= 0 && k < many).map(k => ({ to: lateral(u.leg, i, k), over: false })); if (!ways.length && facing && back < 40) ways.push({ to: lateral(other, i, facing - 1), over: true });
+    for (const w of ways) {
+      const side = (w.to - u.lat) * u.leg.dir; if (Math.abs(beside(o) - side) < (broad + c.width) / 2 + 0.3) continue; let clear = true;
+      for (const q of this.around) { if (q.car === c || q === o || Math.abs(q.y - c.y) > 3) continue; const d = on(q), v = q.speed * (Number.isNaN(q.yaw) ? 1 : -Math.sin(q.yaw) * fx - Math.cos(q.yaw) * fz), near = (q.length + c.length) / 2; if (Math.abs(beside(q) - side) > (q.width + c.width) / 2 + 0.6) continue;
+        if (q.dead ? d > -near && d < back + 4 : w.over && v < 0.5 ? d > -near && d < back + 12 - v * 6 : d > -near - 2 - Math.max(0, v - c.speed) * 2.5 && d < near + 2) { if (q.dead) { clear = false; c.aim = undefined; break; } clear = false; } }
+      if (!clear) { if (!w.over) c.aim = { x: c.x - fz * side, z: c.z + fx * side }; continue; }
+      const from = c.at, end = from + back, land = st.land; for (const q of c.pts) { const a = q.d - from - c.length * 0.32 /* its front axle first */, k = clamp(a < back ? a / ramp : 1 - (a - back) / 10, 0, 1), s = side * k * k * (3 - 2 * k); if (!s) continue; const x = q.x - fz * s, z = q.z + fx * s; q.y += land ? land.at(x, z) - land.at(q.x, q.z) : 0; q.x = x; q.z = z; q.cap = Math.min(q.cap, Math.max(2.5, ramp * 0.7)); }
+      c.past = end + 10; c.aim = undefined; c.signal = side > 0 ? 1 : -1; return true;
+    }
+    return false;
+  }
   private mull(c: Townsman, p: Player) {
     const want = Math.max(0.5, this.limit(c)); let accel = c.speed > want ? Math.max(-2.6, (want - c.speed) * 1.4) : 1.7 * (1 - (c.speed / want) ** 3); const nose = c.at + c.length / 2, hold = (gap: number, v: number) => { const need = 1.8 + c.speed * (1 + this.wet * 0.3) + (c.speed * (c.speed - v)) / (2 * Math.sqrt(1.7 * 3)); accel = Math.min(accel, gap < 0.5 ? -8 : 1.7 * (1 - (Math.max(1.8, need) / gap) ** 2)); }, still = c.speed < 0.3; let why: number | null = null, close = Infinity;
     c.halts = c.halts.filter(h => h.d > nose - 3 && !h.done);
@@ -119,17 +146,23 @@ export class Town extends Traffic {
       else if (h.stop) { hold(Math.max(left + 1.6, 0.3), 0); c.hazard = false; if (still && left < 3) { h.since ??= this.clock; c.signal = -1; if (this.clock - h.since > 7) h.done = true; } }
       else if (h.give) { if (left > 26) continue; const g = h.give, waited = h.since ? this.clock - h.since : 0; const busy = waited < 9 && [...this.guests, ...this.cars.filter(o => o !== c && !o.loose && o.leg && o.leg.strip.street!.rank <= g.rank + 0 && (g.strips.includes(o.leg.strip) || Math.hypot(o.x - g.x, o.z - g.z) < 9)), { x: p.x, z: p.z, speed: Math.hypot(p.vx, p.vz), yaw: Math.atan2(-p.vx, -p.vz) }].some(o => { const dx = g.x - o.x, dz = g.z - o.z, d = Math.hypot(dx, dz); return o.speed > 1 && (d < 8 || (d < 14 + o.speed * 2.6 && (-Math.sin(o.yaw) * dx - Math.cos(o.yaw) * dz) / (d || 1) > 0.75)); }); if (busy) { hold(Math.max(left + 1.6, 0.3), 0); if (still && left < 4) h.since ??= this.clock; } else if (left < 4) h.done = true; } }
     // Whoever is on the path ahead, whichever way they are going.
-    const fx = -Math.sin(c.yaw), fz = -Math.cos(c.yaw), reach = 8 + c.speed * 2.6, look = (x: number, z: number, yaw: number, length: number, width: number, speed: number, id: number, y: number) => {
-      const dx = x - c.x, dz = z - c.z, far = Math.hypot(dx, dz); if (far > reach + (length + c.length) / 2 || Math.abs(y - c.y) > 3) return; if (dx * fx + dz * fz < 0) return; const ox = -Math.sin(yaw), oz = -Math.cos(yaw), h = length / 2;
+    let ahead: { o: Seen; d: number } | null = null;
+    const fx = -Math.sin(c.yaw), fz = -Math.cos(c.yaw), reach = 8 + c.speed * 2.6, look = (o: Seen) => {
+      const { x, y, z, length, width, speed, id } = o, yaw = Number.isNaN(o.yaw) ? c.yaw : o.yaw, dx = x - c.x, dz = z - c.z, far = Math.hypot(dx, dz); if (far > reach + (length + c.length) / 2 || Math.abs(y - c.y) > 3) return; if (dx * fx + dz * fz < 0) return; const ox = -Math.sin(yaw), oz = -Math.cos(yaw), h = length / 2;
       for (let d = 0.5 - c.length * 0.5; d < reach; d += 2) { /* from its own middle on, so a long vehicle lets in one that is moving across beside its nose */ const q = this.on(c, nose + d), ax = q.x + c.ox - x, az = q.z + c.oz - z, along = ax * ox + az * oz, across = Math.abs(ax * -oz + az * ox); if (Math.abs(along) > h + 0.6 || across > (width + c.width) / 2 + 0.25) continue; const v = Math.max(0, (ox * fx + oz * fz) * speed);
-        if (id >= 0 && this.clock < c.free) { const him = this.cars.find(o => o.id === id); if (him && him.speed < 0.3 && !(him.ended && c.ended)) return; /* where the road ends for both there is no way past: squeezing by would only park it on top of the other */ } hold(Math.max(d, 0.6), d < 0 ? v * 0.6 : v); if (d < close) { close = d; why = id; } return; } };
-    for (const o of [...this.astray, ...this.guests]) look(o.x, o.z, o.yaw, o.length, o.width, o.speed, -1, o.y); for (const o of this.cars) if (o !== c) look(o.x, o.z, o.yaw, o.length, o.width, o.speed, o.id, o.y); { const v = Math.hypot(p.vx, p.vz); look(p.x, p.z, v > 0.5 ? Math.atan2(-p.vx, -p.vz) : c.yaw, p.length, p.width, v, -1, p.y - 0.5); }
+        if (id >= 0 && this.clock < c.free) { const him = this.cars.find(o => o.id === id); if (him && him.speed < 0.3 && !him.loose && !(him.ended && c.ended)) return; /* where the road ends for both there is no way past: squeezing by would only park it on top of the other */ } hold(Math.max(d, 0.6), d < 0 ? v * 0.6 : v); if (d < close) { close = d; why = id; ahead = { o, d }; } return; } };
+    for (const o of this.around) if (o.car !== c) look(o);
+    // A wreck or a stopped car at the head of it: round it, or stop with room to steer out and wait for a gap.
+    const first = ahead as { o: Seen; d: number } | null, root = first && (c.past === undefined || c.at > c.past) ? this.root(first.o) : null; c.why = first?.o; c.aim = undefined; if (c.past !== undefined && c.at > c.past) c.past = undefined;
+    if (root && c.from === undefined) { if (this.skirt(c, root)) { c.accel = Math.min(1, accel < -3 ? accel : Math.max(accel, -1)); c.by = -1; c.why = undefined; c.stuck = 0; return; } if (root === first!.o) hold(Math.max(first!.d - 6, 0.6), 0); }
+    // Someone just ahead has to come over into this lane: each driver lets in one.
+    for (const o of this.cars) if (o.aim && o !== c && o.id !== c.by) { const d = (o.x - c.x) * fx + (o.z - c.z) * fz - (o.length + c.length) / 2; if (d < 1 || d > 6 + c.speed * 2 || Math.abs((o.aim.x - c.x) * -fz + (o.aim.z - c.z) * fx) > 1.2 || Math.cos(o.yaw - c.yaw) < 0.8) continue; if (c.let?.id !== o.id) { if (c.let && this.clock < c.let.till) continue; c.let = { id: o.id, from: this.clock, till: this.clock + 15 }; } if (this.clock - c.let.from < 8) hold(d, 0); }
     c.by = why ?? -1; c.stuck = still && why !== null && why >= 0 ? c.stuck + TICK : 0; /* Everyone in a ring waiting for the next: one of them has to go. */ if (c.stuck > 75) c.free = this.clock + 5; else if (c.stuck > 4 && this.clock > c.free + 2) { let o: Townsman | undefined = c, low = c.id; for (let k = 0; k < 14 && o; k++) { const by: number = o.by; o = by < 0 ? undefined : this.cars.find(q => q.id === by); if (!o || o.speed > 0.3) break; low = Math.min(low, o.id); if (o === c) { if (low === c.id) c.free = this.clock + 5; break; } } } if (c.ended) hold(Math.max(c.pts[c.pts.length - 1].d - nose - 0.5, 0.2), 0);
     c.accel = clamp(accel, -8, 1.9); c.braking = c.accel < -0.8 || c.speed < 0.2; if (!c.halts[0]?.stop) { c.turns = c.turns.filter(t => t.to > c.at); const t = c.turns[0]; c.signal = t && c.at > t.from ? t.way : 0; }
   }
   override step(dt: number, p: Player) {
     this.at = p; this.steps++; this.clock += dt; const tick = Math.floor(this.clock / TICK) !== Math.floor((this.clock - dt) / TICK);
-    if (tick) { for (const c of this.cars) if (c.from !== undefined) c.leg = this.under(c)?.leg ?? c.leg; else if (!c.loose) { while (!c.ended && c.pts[c.pts.length - 1].d < c.at + 70) this.extend(c); if (this.hint.get(c)! > 60) { const k = this.hint.get(c)! - 12; c.pts.splice(0, k); this.hint.set(c, 12); } this.mull(c, p); } this.tempers(p); }
+    if (tick) { this.survey(p); for (const c of this.cars) if (c.from !== undefined) c.leg = this.under(c)?.leg ?? c.leg; else if (!c.loose) { while (!c.ended && c.pts[c.pts.length - 1].d < c.at + 70) this.extend(c); if (this.hint.get(c)! > 60) { const k = this.hint.get(c)! - 12; c.pts.splice(0, k); this.hint.set(c, 12); } this.mull(c, p); } this.tempers(p); }
     for (let i = this.cars.length - 1; i >= 0; i--) { const c = this.cars[i]; if (c.from !== undefined) { this.glide(c, dt, p); continue; } if (c.loose) { this.slide(c, dt); if (!c.loose || c.shove) continue; if (c.still >= 3) this.recover(c); continue; }
       c.speed = Math.max(0, c.speed + c.accel * dt); c.at += c.speed * dt; c.still = c.speed < 0.3 ? c.still + dt : 0; c.rolled = (c.rolled ?? 0) + c.speed * dt; const k = Math.exp(-dt * Math.min(1, c.speed * 0.25)); c.ox *= k; c.oz *= k; const x = c.x, z = c.z; this.settle(c); c.vx = (c.x - x) / dt; c.vz = (c.z - z) / dt; if (this.world) this.steer(c, x, z, p); }
   }
