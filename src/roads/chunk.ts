@@ -2,7 +2,7 @@ import { FLAG } from '../game/netfile.ts';
 import { GRASS } from './land.ts';
 import { lerp } from './line.ts';
 import { drawPier, roadPiers } from './piers.ts';
-import { headroom, LANE, MARGIN, SHOULDER, type Strip, type StripIndex } from './strip.ts';
+import { headroom, stepIn, LANE, MARGIN, SHOULDER, type Strip, type StripIndex } from './strip.ts';
 
 export interface Mesh { pos: number[]; nor: number[]; idx: number[]; uv: number[]; extra: number[]; mark: number[] }
 export interface ChunkRef { strip: Strip; from: number; to: number; x: number; z: number; radius: number }
@@ -85,15 +85,17 @@ export function buildChunk(ref: ChunkRef, index: StripIndex, wet?: (x: number, z
       // On the ground a steel guardrail does; walls of concrete are for bridges, cuttings and tunnels.
       // A guardrail only where the road stands on the ground; below the grass the ground is cut and the wall seals its edge.
       const rail = need && !tunnel && !high && Math.min(st.up[i], st.up[j]) > GRASS && Math.max(st.up[i], st.up[j]) <= FLYOVER;
+      // Where the barrier stands. At an end that is open the other road begins, and it stays in line with the end that isn't.
+      const has = (k: number) => st.flags[k] & bit, si = need ? stepIn(index, st, has(i) ? i : j, side) : 0, sj = need ? stepIn(index, st, has(j) ? j : i, side) : 0, wi = st.half[i] - si, wj = st.half[j] - sj;
       if (rail) {
-        const [u0, u1] = reach(i, j, side, bit), r0 = lerp(st.half[i], st.half[j], u0), r1 = lerp(st.half[i], st.half[j], u1), p = (u: number, r: number, out: number, up: number) => along(i, u, (r + out) * side, up);
+        const [u0, u1] = reach(i, j, side, bit), r0 = lerp(wi, wj, u0), r1 = lerp(wi, wj, u1), p = (u: number, r: number, out: number, up: number) => along(i, u, (r + out) * side, up);
         for (let q = 1; q < BEAM.length; q++) { const [o0, h0] = BEAM[q - 1], [o1, h1] = BEAM[q]; face(p(u1, r1, o0, h0), p(u0, r0, o0, h0), p(u0, r0, o1, h1), p(u1, r1, o1, h1), 0.86, metal); }
-        const w = 0.05 / Math.max(1, st.s[j] - st.s[i]); for (const u of [u0 + 0.02, (u0 + u1) / 2]) { const r = lerp(st.half[i], st.half[j], u), a = p(u - w, r, 0.17, -0.5), b = p(u + w, r, 0.17, -0.5), c = p(u + w, r, 0.17, 0.72), d = p(u - w, r, 0.17, 0.72), e = p(u - w, r, 0.3, -0.5), f = p(u - w, r, 0.3, 0.72); face(b, a, d, c, 0.6, metal); quad(metal, a, e, f, d, 0.5); quad(metal, e, a, d, f, 0.5); }
+        const w = 0.05 / Math.max(1, st.s[j] - st.s[i]); for (const u of [u0 + 0.02, (u0 + u1) / 2]) { const r = lerp(wi, wj, u), a = p(u - w, r, 0.17, -0.5), b = p(u + w, r, 0.17, -0.5), c = p(u + w, r, 0.17, 0.72), d = p(u - w, r, 0.17, 0.72), e = p(u - w, r, 0.3, -0.5), f = p(u - w, r, 0.3, 0.72); face(b, a, d, c, 0.6, metal); quad(metal, a, e, f, d, 0.5); quad(metal, e, a, d, f, 0.5); }
         const k = walls.v.length / 3, hi = r0 * side, hj = r1 * side; walls.v.push(...along(i, u1, hj, -0.4), ...along(i, u0, hi, -0.4), ...along(i, u0, hi, BLOCK_H), ...along(i, u1, hj, BLOCK_H)); walls.i.push(...(side < 0 ? [k + 1, k, k + 3, k + 1, k + 3, k + 2] : [k, k + 1, k + 2, k, k + 2, k + 3]));
       } else if (need) {
         // Where the barrier ends because another road begins beside this one, it stops where that road's surface does, not a sample later inside its lanes.
         const [u0, u1] = reach(i, j, side, bit), p0 = (right: number, up: number) => along(i, u0, right, up), p1 = (right: number, up: number) => along(i, u1, right, up);
-        const hi = lerp(st.half[i], st.half[j], u0) * side, hj = lerp(st.half[i], st.half[j], u1) * side;
+        const hi = lerp(wi, wj, u0) * side, hj = lerp(wi, wj, u1) * side;
         const lid = !tunnel && Math.min(st.up[i], st.up[j]) < 0 ? Math.min(headroom(index, st, i, st.half[i] * side), headroom(index, st, j, st.half[j] * side)) - 0.4 : Infinity, lip = (u: number) => tunnel ? TUNNEL_H : Math.min(lid, Math.max(WALL_H, GRASS + 0.9 - lerp(st.up[i], st.up[j], u))), top = lip(u0), topJ = lip(u1), t = WALL_T * side; // below ground the wall holds back the earth
         if (tunnel) { // a dark kerb, pale enamel panels with a coloured line along the top, and bare concrete above
           face(p1(hj, -0.05), p0(hi, -0.05), p0(hi, 0.85), p1(hj, 0.85), 0.42); face(p1(hj, 0.85), p0(hi, 0.85), p0(hi, 3.3), p1(hj, 3.3), i % 2 ? 0.98 : 0.92); face(p1(hj, 3.5), p0(hi, 3.5), p0(hi, top), p1(hj, topJ), 0.4);
@@ -103,7 +105,7 @@ export function buildChunk(ref: ChunkRef, index: StripIndex, wet?: (x: number, z
           if (side < 0 && Math.floor(st.s[i] / EXITS) !== Math.floor(st.s[j] / EXITS)) { const inn = hi + 0.06; quad(solid, along(i, 0.2, inn, 0.9), along(i, 0.48, inn, 0.9), along(i, 0.48, inn, 2.05), along(i, 0.2, inn, 2.05), 0.3); line(along(i, 0.9, inn, 2.5), along(i, 0.55, inn, 2.5), along(i, 0.55, inn, 3.0), along(i, 0.9, inn, 3.0), [0.04, 0.85, 0.3]); line(along(i, 0.46, inn, 1.0), along(i, 0.22, inn, 1.0), along(i, 0.22, inn, 1.4), along(i, 0.46, inn, 1.4), [0.75, 0.06, 0.05]); }
         } else if (high && wet && over(i, side) && over(j, side)) { // a low kerb with two rails on posts
           const box = (a: V, b: V, c: V, d: V, e: V, f: V, g: V, h: V, tone: number, m: typeof solid) => { face(b, a, d, c, tone, m); face(e, f, g, h, tone * 0.8, m); face(c, d, h, g, tone * 1.1, m); face(a, b, f, e, tone * 0.6, m); }, beam = (lo: number, hiUp: number, inn: number, out: number, tone: number, m: typeof solid) => box(p0(hi + inn * side, lo), p1(hj + inn * side, lo), p1(hj + inn * side, hiUp), p0(hi + inn * side, hiUp), p0(hi + out * side, lo), p1(hj + out * side, lo), p1(hj + out * side, hiUp), p0(hi + out * side, hiUp), tone, m);
-          beam(-0.05, 0.32, 0, WALL_T, 0.8, solid); beam(0.52, 0.62, 0.1, 0.2, 0.86, metal); beam(0.86, 0.98, 0.08, 0.22, 0.9, metal); const len = Math.max(1, st.s[j] - st.s[i]), many = Math.max(1, Math.round(len / 2.5)); for (let q = 0; q < many; q++) { const u = u0 + ((u1 - u0) * (q + 0.5)) / many, w = 0.05 / len, r = lerp(st.half[i], st.half[j], u), p = (v: number, o: number, up: number) => along(i, v, (r + o) * side, up); box(p(u - w, 0.1, 0.3), p(u + w, 0.1, 0.3), p(u + w, 0.1, 0.9), p(u - w, 0.1, 0.9), p(u - w, 0.2, 0.3), p(u + w, 0.2, 0.3), p(u + w, 0.2, 0.9), p(u - w, 0.2, 0.9), 0.7, metal); quad(metal, p(u - w, 0.1, 0.3), p(u - w, 0.2, 0.3), p(u - w, 0.2, 0.9), p(u - w, 0.1, 0.9), 0.6); quad(metal, p(u - w, 0.2, 0.3), p(u - w, 0.1, 0.3), p(u - w, 0.1, 0.9), p(u - w, 0.2, 0.9), 0.6); }
+          beam(-0.05, 0.32, 0, WALL_T, 0.8, solid); beam(0.52, 0.62, 0.1, 0.2, 0.86, metal); beam(0.86, 0.98, 0.08, 0.22, 0.9, metal); const len = Math.max(1, st.s[j] - st.s[i]), many = Math.max(1, Math.round(len / 2.5)); for (let q = 0; q < many; q++) { const u = u0 + ((u1 - u0) * (q + 0.5)) / many, w = 0.05 / len, r = lerp(wi, wj, u), p = (v: number, o: number, up: number) => along(i, v, (r + o) * side, up); box(p(u - w, 0.1, 0.3), p(u + w, 0.1, 0.3), p(u + w, 0.1, 0.9), p(u - w, 0.1, 0.9), p(u - w, 0.2, 0.3), p(u + w, 0.2, 0.3), p(u + w, 0.2, 0.9), p(u - w, 0.2, 0.9), 0.7, metal); quad(metal, p(u - w, 0.1, 0.3), p(u - w, 0.2, 0.3), p(u - w, 0.2, 0.9), p(u - w, 0.1, 0.9), 0.6); quad(metal, p(u - w, 0.2, 0.3), p(u - w, 0.1, 0.3), p(u - w, 0.1, 0.9), p(u - w, 0.2, 0.9), 0.6); }
         } else face(p1(hj, -0.05), p0(hi, -0.05), p0(hi, top), p1(hj, topJ), 0.72);
         if (!tunnel && !(high && wet && over(i, side) && over(j, side))) {
           face(p1(hj, topJ), p0(hi, top), p0(hi + t, top), p1(hj + t, topJ), 0.85);
@@ -119,7 +121,7 @@ export function buildChunk(ref: ChunkRef, index: StripIndex, wet?: (x: number, z
       const out = WALL_T * side, drop = high ? DECK : Math.max(0.3, st.up[i] + 0.3), dropJ = high ? DECK : Math.max(0.3, st.up[j] + 0.3);
       if (rail) face(at(i, hi + out * 1.6, -drop), at(j, hj + out * 1.6, -dropJ), at(j, hj, 0), at(i, hi, 0), 0.36); else if (need || high) face(at(i, hi + out, -drop), at(j, hj + out, -dropJ), at(j, hj + out, 0), at(i, hi + out, 0), high ? 0.62 : 0.4);
       // The lining outside a tunnel wall: only where that wall stands. A ramp's mouth has none, so there is no lining there either.
-      if (tunnel && need) { const [u0, u1] = reach(i, j, side, bit), R = (u: number) => lerp(st.half[i], st.half[j], u) * side + out, D = (k: number) => (high ? DECK : Math.max(0.3, st.up[k] + 0.3));
+      if (tunnel && need) { const [u0, u1] = reach(i, j, side, bit), R = (u: number) => lerp(wi, wj, u) * side + out, D = (k: number) => (high ? DECK : Math.max(0.3, st.up[k] + 0.3));
         face(along(i, u0, R(u0), -D(i)), along(i, u1, R(u1), -D(j)), along(i, u1, R(u1), TUNNEL_H + 0.8), along(i, u0, R(u0), TUNNEL_H + 0.8), 0.45); }
     }
     const h = st.half[i], g = st.half[j];

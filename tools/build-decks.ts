@@ -2,6 +2,7 @@
 // Run after build:map. A bridge goes over what the map puts below it and under what the map puts above it, by the `layer` each has there. One that crosses no road
 // is a bridge over a canal or a dip: it lies level with the ground. Where a bridge has no steps at its end it comes down a ramp.
 import { readFileSync, writeFileSync } from 'node:fs';
+import { fileURLToPath } from 'node:url';
 import { gunzipSync, gzipSync } from 'node:zlib';
 import { packTile, SQUARE, unpackTerrain, unpackTile, LAND, ACROSS, COVER, type Deck, type Tile } from '../src/game/mapfile.ts';
 import { buildNetwork } from '../src/game/network.ts';
@@ -10,7 +11,7 @@ import { landOf, GRASS } from '../src/roads/land.ts';
 import { raise, StripIndex } from '../src/roads/strip.ts';
 import { readPbf } from './pbf.mjs';
 import { svy21 } from './svy21.mjs';
-type Tags = Record<string, string>; const at = (p: string) => new URL(p, import.meta.url), PBF = at('../data/source/singapore.osm.pbf').pathname, open = (p: string) => { const b = gunzipSync(readFileSync(at(`../public/${p}`))); return new Uint8Array(b.buffer, b.byteOffset, b.byteLength); };
+type Tags = Record<string, string>; const at = (p: string) => new URL(p, import.meta.url), PBF = fileURLToPath(at('../data/source/singapore.osm.pbf')), open = (p: string) => { const b = gunzipSync(readFileSync(at(`../public/${p}`))); return new Uint8Array(b.buffer, b.byteOffset, b.byteLength); };
 const packed = gunzipSync(readFileSync(at('../public/roads/network.bin'))), net = buildNetwork(packed.buffer.slice(packed.byteOffset, packed.byteOffset + packed.byteLength) as ArrayBuffer), land = landOf(unpackTerrain(open('map/terrain.bin'))); for (const st of net.strips) raise(st, land);
 const origin = JSON.parse(readFileSync(at('./roads.config.json'), 'utf8')).origin as { e: number; n: number }, plan = (lat: number, lon: number): [number, number] => { const [e, n] = svy21(lat, lon); return [e - origin.e - net.shift[0], origin.n - n - net.shift[1]]; };
 const names = (JSON.parse(readFileSync(at('../public/map/index.json'), 'utf8')) as { tiles: string[] }).tiles, tiles = new Map<string, Tile>(names.map(n => [n, unpackTile(open(`map/${n}.bin`))])), roads = new StripIndex([...net.strips, ...[...tiles.values()].flatMap(t => t.streets.map(s => streetStrip(s, land)))]);
