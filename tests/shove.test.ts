@@ -115,3 +115,8 @@ test('the blow adds to the speed the vehicle already had, and the whole is cappe
   assert.ok(Math.hypot(wild.vx, wild.vz) <= SHOVE.maxTotal + 1e-9);
   const bad = beginShove(car, hit(), { x: 0, z: 0, yaw: 0, pitch: 0, roll: 0, vx: NaN }); assert.deepEqual([bad.vx, bad.vz], [0, 0]);
 });
+
+test('one that has stopped but keeps rocking is laid to rest in the end; one still moving along is not', () => {
+  const s = beginShove(car, hit(), { x: 0, z: 0, yaw: 0, pitch: 0, roll: 0 }); Object.assign(s, { phase: 'skid', age: SHOVE.maxAge + 1, vx: 0, vz: 0, yawRate: 3, lift: 0 });
+  const moving = { ...s, vx: 10 }; stepShove(s, 1 / 60); stepShove(moving, 1 / 60); assert.equal(s.phase, 'rest'); assert.equal(s.yawRate, 0); assert.equal(moving.phase, 'skid');
+});

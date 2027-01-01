@@ -41,7 +41,7 @@ export class ParkedCars extends Traffic implements Listener {
       const c = this.cars[i], d = Math.hypot(c.x - p.x, c.z - p.z), rot = { x: 0, y: Math.sin(c.yaw / 2), z: 0, w: Math.cos(c.yaw / 2) };
       if (this.world && !c.body && d < SOLID) { c.body = this.world.createRigidBody(RAPIER.RigidBodyDesc.dynamic().setGravityScale(0).enabledRotations(false, true, false).setTranslation(c.x, c.y, c.z).setRotation(rot)); this.shape(c); c.pre = { x: 0, z: 0 }; }
       else if (c.body && !c.loose && d > SOLID * 1.4) { this.world!.removeRigidBody(c.body); c.body = null; c.pre = undefined; }
-      if (c.loose) { const gone = this.slide(c, dt); c.braking = false; if (gone) { this.take(i); continue; } if (!c.shove && c.still > 1) { c.loose = false; c.vx = c.vz = c.speed = 0; c.pre = { x: 0, z: 0 }; } }
+      if (c.loose) { this.slide(c, dt); c.braking = false; if (!c.shove && c.still > 1) { c.loose = false; c.vx = c.vz = c.speed = 0; c.pre = { x: 0, z: 0 }; } }
       else if (c.body && !c.body.isSleeping()) { const o = { x: 0, y: 0, z: 0 }; c.body.setTranslation({ x: c.x, y: c.y, z: c.z }, false); c.body.setRotation(rot, false); c.body.setLinvel(o, false); c.body.setAngvel(o, false); }
       c.hazard = this.clock < c.alarm; if (c.hazard && this.clock > c.blast) { c.blast = this.clock + 0.8; c.honk = { horn: [0.4], level: 0.7, why: 'alarm' }; }
     }
