@@ -128,7 +128,7 @@ export class Town extends Traffic {
   override step(dt: number, p: Player) {
     this.at = p; this.steps++; this.clock += dt; const tick = Math.floor(this.clock / TICK) !== Math.floor((this.clock - dt) / TICK);
     if (tick) { for (const c of this.cars) if (c.from !== undefined) c.leg = this.under(c)?.leg ?? c.leg; else if (!c.loose) { while (!c.ended && c.pts[c.pts.length - 1].d < c.at + 70) this.extend(c); if (this.hint.get(c)! > 60) { const k = this.hint.get(c)! - 12; c.pts.splice(0, k); this.hint.set(c, 12); } this.mull(c, p); } this.tempers(p); }
-    for (let i = this.cars.length - 1; i >= 0; i--) { const c = this.cars[i]; if (c.from !== undefined) { this.glide(c, dt, p); continue; } if (c.loose) { if (this.slide(c, dt)) { this.remove(i); continue; } if (!c.loose || c.shove) continue; if (c.still >= 3) this.recover(c); continue; }
+    for (let i = this.cars.length - 1; i >= 0; i--) { const c = this.cars[i]; if (c.from !== undefined) { this.glide(c, dt, p); continue; } if (c.loose) { this.slide(c, dt); if (!c.loose || c.shove) continue; if (c.still >= 3) this.recover(c); continue; }
       c.speed = Math.max(0, c.speed + c.accel * dt); c.at += c.speed * dt; c.still = c.speed < 0.3 ? c.still + dt : 0; c.rolled = (c.rolled ?? 0) + c.speed * dt; const k = Math.exp(-dt * Math.min(1, c.speed * 0.25)); c.ox *= k; c.oz *= k; const x = c.x, z = c.z; this.settle(c); c.vx = (c.x - x) / dt; c.vz = (c.z - z) / dt; if (this.world) this.steer(c, x, z, p); }
   }
   /** The street under it, where it is driving along one: which way, how far along, and how far to the side. */
@@ -148,7 +148,7 @@ export class Town extends Traffic {
     let best = -1, far = 3.5; for (const p of c.pts) if (Math.abs(p.d - c.at) < 25) { const d = Math.hypot(p.x - c.x, p.z - c.z); if (d < far) { far = d; best = p.d; } } if (best < 0) return; const { ox, oz, yaw, x, z } = c, at = c.at; c.ox = c.oz = 0; c.at = Math.max(best, c.pts[0].d + c.length); this.settle(c);
     if (Math.cos(c.yaw - yaw) < 0.93) { Object.assign(c, { ox, oz, yaw, x, z, at }); return; } c.ox = x - c.x; c.oz = z - c.z; this.settle(c); c.loose = false; c.speed = c.accel = 0; c.still = 0;
   }
-  /** A shoved vehicle that has come to rest is put back on its path only if it can join it facing the right way; else it is taken away. */
+  /** A shoved vehicle that has come to rest is put back on its path only if it can join it facing the right way; else it stays where it is. */
   protected override recoverLoose(c: Vehicle): boolean {
     const t = c as Townsman; if (!t.pts?.length) return this.seize(t);
     this.recover(t);

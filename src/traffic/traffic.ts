@@ -390,7 +390,7 @@ export class Traffic {
       this.tempers(p);
     }
     for (let i = this.cars.length - 1; i >= 0; i--) {
-      const c = this.cars[i]; if (c.from !== undefined) { this.glide(c, dt0, p); continue; } if (c.loose) { if (this.slide(c, dt0)) { this.remove(i); continue; } continue; }
+      const c = this.cars[i]; if (c.from !== undefined) { this.glide(c, dt0, p); continue; } if (c.loose) { this.slide(c, dt0); continue; }
       // Beyond the reach of the physics, a vehicle works out its path every fourth step and glides straight in between.
       let dt = dt0; if (this.world && !c.body && !c.racer && dt0 < 0.012) { c.due = (c.due ?? 0) + dt0; if ((this.steps + c.id) % 4 && c.due < 0.05) { c.x += c.vx * dt0; c.z += c.vz * dt0; continue; } dt = c.due; c.x -= c.vx * (dt - dt0); c.z -= c.vz * (dt - dt0); } c.due = 0;
       c.speed = Math.max(0, c.speed + c.accel * dt); const wide = frameAt(c.strip, c.s).half; c.s += c.speed * dt; c.lat += frameAt(c.strip, c.s).half - wide; /* keep station from the median as the road widens */ c.still = c.speed < 0.3 ? c.still + dt : 0;
@@ -535,8 +535,8 @@ export class Traffic {
     for (const h of this.index.at(s.x, s.z, 3)) { const d = Math.abs(h.y - fallback); if (d < far) { far = d; best = h.y; } }
     return best;
   }
-  /** Moves a shoved vehicle one step, tumbling or skidding, and then either puts it back on the road or says to remove it. */
-  private shoveSlide(c: Vehicle, dt: number): boolean {
+  /** Moves a shoved vehicle one step, tumbling or skidding. At rest it drives on if it can; otherwise it stays where it stopped. */
+  private shoveSlide(c: Vehicle, dt: number): void {
     const s = c.shove!, dims = size(c.model), was = c.body?.linvel();
     // A wall, another vehicle or the player changed its speed in the last physics step: it goes on from there, within the cap.
     if (was && c.pre && s.phase !== 'rest' && Math.hypot(was.x - c.pre.x, was.z - c.pre.z) > 1) { s.vx = was.x; s.vz = was.z; capSpeed(s); }
@@ -549,12 +549,7 @@ export class Traffic {
     const b = c.body;
     if (b) { b.setTranslation({ x: c.x, y: c.y, z: c.z }, true); b.setRotation(eulerQuaternion(c.pitch, c.yaw, c.roll), true); b.setLinvel({ x: c.vx, y: 0, z: c.vz }, true); b.setAngvel({ x: 0, y: 0, z: 0 }, true); c.pre = { x: c.vx, z: c.vz }; }
     if (c.trailer) { this.haul(c, dt); if (c.trailer.body) this.steerTrailer(c.trailer); }
-    if (s.phase === 'rest' && s.rest >= SHOVE.restTime) {
-      if (shoveUpright(s) && this.recoverLoose(c)) { c.shove = undefined; c.vx = c.vz = 0; return false; }
-      // A wreck is not taken away beside the player, unless it has lain there for long.
-      return s.rest > SHOVE.linger || Math.hypot(c.x - this.at.x, c.z - this.at.z) > SHOVE.near;
-    }
-    return s.age > SHOVE.maxAge;
+    if (s.rest >= SHOVE.restTime && shoveUpright(s) && this.recoverLoose(c)) { c.shove = undefined; c.vx = c.vz = 0; }
   }
   /** Puts a vehicle that has come to rest back on its path, if it is pointing along a lane and there is room; false if it cannot. */
   protected recoverLoose(c: Vehicle): boolean {
@@ -573,17 +568,16 @@ export class Traffic {
     return !this.world!.intersectionWithShape({ x: f.x - f.tz * to.lat, y: c.y + 0.35 + high, z: f.z + f.tx * to.lat }, { x: 0, y: Math.sin(yaw / 2), z: 0, w: Math.cos(yaw / 2) },
       new RAPIER.Cuboid(k.width / 2, high, k.length / 2), undefined, bits(4, 4), undefined, c.body!, o => { const b = o.parent(); return !!b && b.isDynamic() && b !== c.trailer?.body && (patient || b.gravityScale() > 0); });
   }
-  /** One step of a loose vehicle. Returns true when a shoved one has finished resting and should be removed. */
-  protected slide(c: Vehicle, dt: number): boolean {
+  /** One step of a loose vehicle. */
+  protected slide(c: Vehicle, dt: number): void {
     if (c.shove) return this.shoveSlide(c, dt);
     const b = c.body!, v = b.linvel(), t = b.translation(), q = b.rotation(); c.yaw = 2 * Math.atan2(q.y, q.w); c.x = t.x; c.z = t.z; c.speed = Math.hypot(v.x, v.z); c.vx = v.x; c.vz = v.z;
     const fx = -Math.sin(c.yaw), fz = -Math.cos(c.yaw), along = v.x * fx + v.z * fz, across = v.x * -fz + v.z * fx, cut = (a: number, by: number) => Math.sign(a) * Math.max(0, Math.abs(a) - by * dt), a = cut(along, 3.6), s = cut(across, 7.5); c.rolled = (c.rolled ?? 0) + a * dt;
     const hit = this.index.at(c.x, c.z, 3).filter(h => Math.abs(h.y - c.y) < 1.5).sort((m, n) => Math.abs(m.y - c.y) - Math.abs(n.y - c.y))[0]; if (hit) c.y = hit.y;
     b.setTranslation({ x: t.x, y: c.y, z: t.z }, true); b.setLinvel({ x: a * fx - s * fz, y: 0, z: a * fz + s * fx }, true); c.pre = { x: a * fx - s * fz, z: a * fz + s * fx }; if (c.trailer) { this.haul(c, dt); if (c.trailer.body) this.steerTrailer(c.trailer); } b.setAngvel({ x: 0, y: b.angvel().y * Math.exp(-2.4 * dt), z: 0 }, true);
-    c.still = c.speed < 0.4 ? c.still + dt : 0; if (c.still < (c.racer ? 0.6 : 3)) return false;
+    c.still = c.speed < 0.4 ? c.still + dt : 0; if (c.still < (c.racer ? 0.6 : 3)) return;
     // Drive on if it is still pointing roughly the right way; otherwise wait there with its brake lights on.
     const home = this.spots(c.x, c.y, c.z, fx, fz).filter(p => { const f = frameAt(p.strip, p.s); return f.tx * fx + f.tz * fz > 0.93 && Math.abs(p.lat) < f.half - 1.2 && p.strip.s[p.strip.n - 1] - p.s > 20; })[0];
     if (home && this.room(c, home)) { this.move(c, home); c.loose = false; c.speed = 0; c.accel = 0; }
-    return false;
   }
 }

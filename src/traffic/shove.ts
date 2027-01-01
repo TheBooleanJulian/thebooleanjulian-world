@@ -73,12 +73,10 @@ export const SHOVE = {
   maxSpin: 5,
   /** Cap on a shoved vehicle's whole speed (m/s): what it was already doing plus the blow, and whatever pushes it on afterwards. */
   maxTotal: 34,
-  /** Seconds a wreck near the player waits before it is taken away anyway, and how near that is (m). */
-  linger: 10, near: 60,
-  /** Seconds after which a shove is over whatever it is doing. */
+  /** Seconds after which one that has stopped moving along is laid to rest, even if it still rocks. */
   maxAge: 25,
   gravity: 9.81,
-  /** Seconds a shoved vehicle lies at rest before it recovers or is removed. */
+  /** Seconds a shoved vehicle lies at rest before it drives on, if it can; otherwise it stays there. */
   restTime: 2,
   restSpeed: 0.3,
   /** How close to 0 roll/pitch must be to count as upright. */
@@ -180,7 +178,8 @@ export function stepShove(s: ShoveState, dt: number): void {
   s.yawRate *= Math.exp(-2.2 * dt);
   s.yaw += s.yawRate * dt; s.pitch = wrapAngle(s.pitch + s.pitchRate * dt); s.roll = wrapAngle(s.roll + s.rollRate * dt);
   const turning = Math.abs(s.yawRate) + Math.abs(s.pitchRate) + Math.abs(s.rollRate);
-  if (Math.hypot(s.vx, s.vz) < SHOVE.restSpeed && turning < 0.35 && Math.abs(angleDiff(target, s.roll)) < 0.04 && Math.abs(angleDiff(0, s.pitch)) < 0.04) {
+  const settled = turning < 0.35 && Math.abs(angleDiff(target, s.roll)) < 0.04 && Math.abs(angleDiff(0, s.pitch)) < 0.04;
+  if (Math.hypot(s.vx, s.vz) < SHOVE.restSpeed && (settled || s.age > SHOVE.maxAge)) {
     s.vx = s.vz = 0; s.yawRate = s.pitchRate = s.rollRate = 0;
     s.roll = target; s.pitch = 0; s.restRoll = target; s.phase = 'rest'; s.rest = 0;
   }

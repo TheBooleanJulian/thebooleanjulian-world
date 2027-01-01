@@ -35,24 +35,24 @@ test('a normal hit still slides as before, without a shove', () => {
   assert.ok(c.roll === 0 && !c.shove, 'no ragdoll on a plain hit');
 });
 
-test('a boosted hit shoves, dents and sparks, and then recovers or removes the car', () => {
+test('a boosted hit shoves, dents and sparks, and then the car drives on or stays where it stopped', () => {
   const boost = hitTheCar(true);
   assert.ok(boost.firstShove, 'the boosted hit started a shove'); assert.ok(['tumble', 'skid'].includes(boost.phaseAfterHit!));
   assert.ok(Math.hypot(boost.firstShove!.vx, boost.firstShove!.vz) > 3 && boost.firstShove!.vy >= 0);
   assert.ok(boost.dented, 'it is visibly dented'); assert.ok(boost.bangs > 0, 'a strong bang for sparks and sound');
   assert.ok(boost.c.x !== undefined && Number.isFinite(boost.c.x));
-  // Eventually it is either driving again (loose false, no shove) or gone from the traffic.
-  assert.ok(!boost.t.cars.includes(boost.c) || (!boost.c.loose && !boost.c.shove), 'recovered or removed after resting');
-  if (boost.t.cars.includes(boost.c)) { assert.ok(Math.abs(boost.c.pitch) < 0.1); assert.ok(Math.abs(boost.c.roll) < 0.1); assert.ok(net.index.at(boost.c.x, boost.c.z, 1).some(h => Math.abs(h.y - boost.c.y) < 1.5), 'back on the road'); }
+  // Eventually it is either driving again (loose false, no shove) or lying at rest, and never gone from the traffic.
+  assert.ok(boost.t.cars.includes(boost.c), 'still there'); assert.ok(boost.c.shove ? boost.c.shove.phase === 'rest' : !boost.c.loose, 'driving again or at rest');
+  if (!boost.c.shove) { assert.ok(Math.abs(boost.c.pitch) < 0.1); assert.ok(Math.abs(boost.c.roll) < 0.1); assert.ok(net.index.at(boost.c.x, boost.c.z, 1).some(h => Math.abs(h.y - boost.c.y) < 1.5), 'back on the road'); }
   boost.world.free();
 });
 
-test('a boosted hit on a two-wheeler knocks it over and clears it away', () => {
+test('a boosted hit on a two-wheeler knocks it over and leaves it lying there', () => {
   const bike = hitTheCar(true, 'motorcycle');
   assert.ok(bike.firstShove, 'the motorcycle was shoved');
   assert.ok(!bike.dented, 'two-wheelers are not dented');
   assert.ok(bike.bangs > 0);
-  assert.ok(!bike.t.cars.includes(bike.c), 'a fallen rider is removed after lying at rest');
+  assert.ok(bike.t.cars.includes(bike.c), 'still there'); assert.equal(bike.c.shove?.phase, 'rest'); assert.equal(Math.abs(bike.c.roll), Math.PI / 2, 'on its side');
   bike.world.free();
 });
 
@@ -60,5 +60,12 @@ test('a boosted hit from behind drives a moving car forwards faster than it was 
   const { firstShove, world } = hitTheCar(true); // 50 m/s into a car doing 20 m/s
   const v = Math.hypot(firstShove!.vx, firstShove!.vz);
   assert.ok(v > 22 && v <= SHOVE.maxTotal + 1e-6, `thrown on at ${v.toFixed(1)} m/s`);
+  world.free();
+});
+
+for (const [where, far] of [['beside the player', 15], ['far from the player', 150]] as const) test(`a shoved vehicle at rest stays where it stopped, ${where}`, () => {
+  const { t, c, room, world } = hitTheCar(true, 'motorcycle'), { x, z, y } = c; assert.equal(c.shove?.phase, 'rest');
+  for (let i = 0; i < 40 / DT; i++) { if (i % 30 === 0) room.near(x, z); t.step(DT, { x: x + far, y, z, vx: 0, vz: 0, length: TUNER.body.length, width: TUNER.body.width }); world.step(); t.after(); }
+  assert.ok(t.cars.includes(c), 'still there after 40 s'); assert.ok(c.shove!.rest > 30, `at rest for ${c.shove!.rest.toFixed(0)} s`); assert.ok(Math.hypot(c.x - x, c.z - z) < 1e-6, 'in the same place');
   world.free();
 });
