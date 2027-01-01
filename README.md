@@ -65,6 +65,8 @@ Run `build:parks` after every `build:map` too: it marks OpenStreetMap's parks (a
 
 A street is drawn by `src/game/streets.ts` with its divider as straight as it can be: where a lane begins, the kerb steps out and the lanes run on. After a change there, run `settle:lights` (after `build:junctions`) and then `build:stops`, which move the lights and bus stops to the new kerb. `src/roads/piers.ts` says where decks have pillars: never in water, on a road or in a junction.
 
+Run `settle:heights` after every `build:map` and before `build:decks`: it moves streets up or down where they cross another road, so a lorry fits between the two (4.5 m where there is room for the slope), and levels a street with a slip road that ends on it. It takes about five minutes and leaves the expressway network alone. `stepIn` in `src/roads/strip.ts` puts the walls of two roads that are mapped closer than they are wide in the middle between them.
+
 Run `build:decks` after every `build:map`: it works out the footbridges again from the same map data, putting each one over or under a road as the map's layer numbers say, and level where it crosses only water.
 
 Run `build:network` before every `build:map`, because the second one edits the first one's file. The three source files are too big for the

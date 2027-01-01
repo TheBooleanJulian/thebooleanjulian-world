@@ -6,7 +6,7 @@ import { APRON, LINE, LINE_OFF, spotAt, ZEBRA } from '../game/junctions.ts';
 import type { Box } from '../game/mapfile.ts';
 import { GRASS } from './land.ts';
 import { drawPier, roadPiers } from './piers.ts';
-import { headroom, type Strip, type StripIndex } from './strip.ts';
+import { headroom, stepIn, type Strip, type StripIndex } from './strip.ts';
 
 /** Part of a street: its pieces from sample `from` to sample `to`. */
 export interface Run { strip: Strip; from: number; to: number }
@@ -91,7 +91,8 @@ export function buildStreets(runs: Run[], index: StripIndex, ox: number, oz: num
     for (const side of [-1, 1]) { let a = edge(from, side); for (let i = from; i < to; i++) { const j = i + 1, b = edge(j, side), was = a; a = b; if (was.open && b.open) continue;
       // Where a junction begins between two samples, the kerb runs right up to it.
       let f0 = 0, f1 = 1; if (was.open || b.open) { let lo = 0, hi = 1; for (let k = 0; k < 6; k++) { const m = (lo + hi) / 2; if (meets(i, m, side, 0.45, 0) === was.open) lo = m; else hi = m; } if (was.open) f0 = hi; else f1 = lo; if (f1 - f0 < 0.02) continue; }
-      const h = half(i, f0) * side, g = half(i, f1) * side, A = (right: number, up: number): V => { const [x, z, y] = mid(i, f0, right); return [x - ox, y + land.at(x, z) + up, z - oz]; }, B = (right: number, up: number): V => { const [x, z, y] = mid(i, f1, right); return [x - ox, y + land.at(x, z) + up, z - oz]; }, face = (p: V, q: V, r: V, s: V, tone: number) => side < 0 ? quad(solid, q, p, s, r, tone) : quad(solid, p, q, r, s, tone);
+      const wall = was.tunnel || b.tunnel || was.high || b.high || was.sunk || b.sunk, inA = wall ? stepIn(index, st, was.open ? j : i, side, true) : 0, inB = wall ? stepIn(index, st, b.open ? i : j, side, true) : 0;
+      const h = (half(i, f0) - inA - (inB - inA) * f0) * side, g = (half(i, f1) - inA - (inB - inA) * f1) * side, A = (right: number, up: number): V => { const [x, z, y] = mid(i, f0, right); return [x - ox, y + land.at(x, z) + up, z - oz]; }, B = (right: number, up: number): V => { const [x, z, y] = mid(i, f1, right); return [x - ox, y + land.at(x, z) + up, z - oz]; }, face = (p: V, q: V, r: V, s: V, tone: number) => side < 0 ? quad(solid, q, p, s, r, tone) : quad(solid, p, q, r, s, tone);
       if (was.tunnel || b.tunnel) { face(B(g, -0.05), A(h, -0.05), A(h, ROOF), B(g, ROOF), 0.78); block(A(h, -0.4), B(g, -0.4), B(g, ROOF), A(h, ROOF)); continue; }
       if (was.high || b.high || was.sunk || b.sunk) { // a parapet, or the wall that holds back the earth
         const lid = was.sunk || b.sunk ? Math.min(headroom(index, st, i, h), headroom(index, st, j, g)) - 0.4 : Infinity, top = Math.min(lid, Math.max(WALL, GRASS + 0.9 - was.y)), topJ = Math.min(lid, Math.max(WALL, GRASS + 0.9 - b.y)), t = 0.28 * side, foot = was.high ? -DECK : 0, footJ = b.high ? -DECK : 0;
