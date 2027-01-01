@@ -3,6 +3,7 @@ import { boxFor, fresh, knock, type Dents } from './dents.ts';
 import { arc } from '../core/arc.ts';
 import { calm, FLASH, HONK, react, type Outburst, type Temper } from './temper.ts';
 import { clamp } from '../roads/line.ts';
+import { FARTHEST } from '../core/quality.ts';
 import { bits, GROUP } from '../roads/collision.ts';
 import { spotAt, type Route } from '../roads/route.ts';
 import { frameAt, levelAt, LANE, lanesAt, MARGIN, type Strip, type StripIndex } from '../roads/strip.ts';
@@ -132,6 +133,8 @@ export class Traffic {
   readonly shed: { car: Vehicle; end: -1 | 1 }[] = [];
   /** How many vehicles to keep around the player. */
   target = 0;
+  /** How far the game draws just now, in metres (Quality.draw in core/quality.ts, less when it is doing less work). Wrecks and stopped traffic stay until nobody is that near. */
+  draw = FARTHEST;
   /** The smallest space left in front of and behind a new vehicle, in metres: less in denser traffic. */
   space = 32;
   /** How wet the road is, 0 to 1: everyone drives a little slower and leaves more room. */
@@ -207,9 +210,10 @@ export class Traffic {
 
   /** first: fill the road before play starts, when nobody can see cars appear. */
   populate(p: Player, first = false) {
-    for (let i = this.cars.length - 1; i >= 0; i--) { if (this.cars[i].racer) continue; if (this.cars[i].from !== undefined) continue; const d = this.away(this.cars[i], p); if (Math.hypot(this.cars[i].x - p.x, this.cars[i].z - p.z) > FAR * 1.15 || (this.cars[i].still > 25 && d > 260) || (d > 220 && this.cars[i].service !== undefined && this.cars[i].sign === OFF)) this.remove(i); }
+    for (let i = this.cars.length - 1; i >= 0; i--) { const c = this.cars[i]; if (c.racer || c.from !== undefined) continue;
+      if (c.still > 25 ? !this.inSight(c, p) : Math.hypot(c.x - p.x, c.z - p.z) > FAR * 1.15 || (c.service !== undefined && c.sign === OFF && this.away(c, p) > 220)) this.remove(i); }
     let count = this.cars.filter(c => !c.racer && !c.town).length;
-    while (count > this.target) { let far = -1, d = -1; this.cars.forEach((c, i) => { const e = this.away(c, p); if (!c.racer && !c.town && c.from === undefined && e > d) { far = i; d = e; } }); if (far < 0 || (this.others.length && d < 350)) break; this.remove(far); count--; }
+    while (count > this.target) { let far = -1, d = -1; this.cars.forEach((c, i) => { const e = this.away(c, p); if (!c.racer && !c.town && c.from === undefined && e > d && !(c.still > 25 && this.inSight(c, p))) { far = i; d = e; } }); if (far < 0 || (this.others.length && d < 350)) break; this.remove(far); count--; }
     if (count >= this.target) return; let total = 0; const near = this.pieces.filter(o => Math.hypot(o.x - p.x, o.z - p.z) < FAR + 100).map(o => ({ ...o, to: (total += o.len * (this.share[o.id] ?? 1)) })); if (!near.length) return;
     const v = Math.hypot(p.vx, p.vz) || 1;
     for (let k = 0; k < (first ? 4000 : 60) && count < this.target; k++) {
@@ -234,6 +238,8 @@ export class Traffic {
 
   /** Is another player within r of here? */
   protected seen(x: number, z: number, r: number) { return this.others.some(o => Math.hypot(o.x - x, o.z - z) < r); }
+  /** Could any player see it? This page knows how far it draws itself; another player's game may have the highest picture quality. */
+  protected inSight(c: { x: number; z: number }, p: Player) { return Math.hypot(c.x - p.x, c.z - p.z) <= this.draw || this.seen(c.x, c.z, FARTHEST); }
   /** How far a vehicle is from whoever is nearest to it. */
   protected away(c: { x: number; z: number }, p: Player) { let d = Math.hypot(c.x - p.x, c.z - p.z); for (const o of this.others) d = Math.min(d, Math.hypot(c.x - o.x, c.z - o.z)); return d; }
   /** How far behind a prime mover's middle its coupling is. */

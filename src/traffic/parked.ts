@@ -25,7 +25,7 @@ export class ParkedCars extends Traffic implements Listener {
   drop(s: Square) { const gone = new Set(this.of(s).map(l => `${l.x},${l.z}`)), out = (l: Lot) => gone.has(`${l.x},${l.z}`); for (const [k, c] of this.cells) { const left = c.filter(l => !out(l)); if (!left.length) this.cells.delete(k); else if (left.length < c.length) this.cells.set(k, left); } for (let i = this.cars.length - 1; i >= 0; i--) if (out(this.cars[i].lot)) this.take(i); }
   private take(i: number) { this.had.delete(this.cars[i].lot); this.remove(i); }
   override populate(p: Player) {
-    for (let i = this.cars.length - 1; i >= 0; i--) if (Math.hypot(this.cars[i].x - p.x, this.cars[i].z - p.z) > this.reach + 20) this.take(i);
+    for (let i = this.cars.length - 1; i >= 0; i--) if (this.cars[i].shove ? !this.inSight(this.cars[i], p) : Math.hypot(this.cars[i].x - p.x, this.cars[i].z - p.z) > this.reach + 20) this.take(i);
     const n = Math.ceil(this.reach / CELL), cx = Math.floor(p.x / CELL), cz = Math.floor(p.z / CELL), near: { l: Lot; d: number }[] = []; for (let a = cx - n; a <= cx + n; a++) for (let b = cz - n; b <= cz + n; b++) for (const l of this.cells.get(`${a},${b}`) ?? []) { const d = Math.hypot(l.x - p.x, l.z - p.z); if (d < this.reach) near.push({ l, d }); }
     if (near.length > this.most) { near.sort((a, b) => a.d - b.d); near.length = this.most; const keep = new Set(near.map(o => o.l)); for (let i = this.cars.length - 1; i >= 0; i--) if (!keep.has(this.cars[i].lot) && !this.cars[i].body) this.take(i); }
     for (const { l, d } of near) if (!this.had.has(l) && d > 3) this.park(l);
