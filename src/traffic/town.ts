@@ -48,15 +48,15 @@ export class Town extends Traffic {
   private follows(service: number, o: Leg): boolean { return !!this.buses?.runs(service, o.strip, 0, o.dir); }
   /** A short street that the route's record leaves out: the service goes on after it. */
   private bridges(service: number, o: Leg): boolean { return o.strip.s[o.strip.n - 1] < 150 && this.onward(o).some(q => this.follows(service, q)); }
-  private choose(l: Leg, service?: number): Leg | null {
+  private choose(l: Leg, service?: number, rides = false): Leg | null {
     // A bus goes the way its service does.
     if (service !== undefined && this.buses) { const next = this.onward(l); let on = next.filter(o => this.follows(service, o)); if (!on.length) on = next.filter(o => this.bridges(service, o)); const [hx, hz] = heading(l, 1); if (on.length) return on.map(o => ({ o, dot: heading(o, 0)[0] * hx + heading(o, 0)[1] * hz })).sort((a, b) => b.dot - a.dot)[on.length > 1 && this.rnd() < 0.4 ? 1 : 0].o; }
-    const [hx, hz] = heading(l, 1), rank = l.strip.street!.rank; let all = this.onward(l).map(o => { const [x, z] = heading(o, 0), dot = hx * x + hz * z, r = o.strip.street!.rank; return { o, w: dot < -0.6 ? 0 : (dot > 0.8 ? 3 : 1) * (r <= rank ? 1.4 : r >= 5 && rank < 5 ? 0.25 : 1) * (r === 6 ? 0.05 : 1) }; }).filter(q => q.w > 0);
+    const [hx, hz] = heading(l, 1), rank = l.strip.street!.rank; let all = this.onward(l).filter(o => !rides || o.strip.street!.rank > 0 /* a bicycle or e-scooter keeps off highways */).map(o => { const [x, z] = heading(o, 0), dot = hx * x + hz * z, r = o.strip.street!.rank; return { o, w: dot < -0.6 ? 0 : (dot > 0.8 ? 3 : 1) * (r <= rank ? 1.4 : r >= 5 && rank < 5 ? 0.25 : 1) * (r === 6 ? 0.05 : 1) }; }).filter(q => q.w > 0);
     const on = all.filter(q => this.onward(q.o).length); if (on.length) all = on; if (!all.length) return null; let r = this.rnd() * all.reduce((a, q) => a + q.w, 0); for (const q of all) if ((r -= q.w) <= 0) return q.o; return all[0].o;
   }
   /** Lays the path along the street the vehicle is on, and round the corner into the next. */
   private extend(c: Townsman) {
-    const l = c.leg, st = l.strip, all = st.s[st.n - 1], next = this.choose(l, c.service), last = c.pts[c.pts.length - 1], base = last ? last.d : 0, land = st.land, [hx, hz] = heading(l, 1), end = l.dir > 0 ? st.n - 1 : 0, many = lanesOf(l, end); let way = 0, cut = 0;
+    const l = c.leg, st = l.strip, all = st.s[st.n - 1], next = this.choose(l, c.service, c.town), last = c.pts[c.pts.length - 1], base = last ? last.d : 0, land = st.land, [hx, hz] = heading(l, 1), end = l.dir > 0 ? st.n - 1 : 0, many = lanesOf(l, end); let way = 0, cut = 0;
     if (next) { const [nx, nz] = heading(next, 0), cross = hx * nz - hz * nx, dot = hx * nx + hz * nz; way = dot > 0.8 ? 0 : cross > 0 ? 1 : -1; /* right is positive */ cut = Math.min(way > 0 ? 9 : way < 0 ? 6 : 4, all * 0.42, next.strip.s[next.strip.n - 1] * 0.42); }
     const kerbside = c.kind.slow || c.town, from = last ? Math.min(c.dist, all * 0.45) : c.dist, lane = way < 0 ? 0 : way > 0 ? many - 1 : kerbside ? 0 : clamp(c.want, 0, many - 1), ease = Math.min(45, Math.max(8, (all - from) * 0.6)); c.want = c.lane = lane;
     // Points along this street, from where the last corner left it to where the next begins, easing across to the lane it needs.
