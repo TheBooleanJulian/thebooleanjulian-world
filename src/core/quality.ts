@@ -16,6 +16,8 @@ export const QUALITY: Record<Preset, Quality> = {
   ultra: { pixelRatio: 2, antialias: true, shadows: 3072, draw: 2800, scenery: 1, close: 20, rich: true },
 };
 export const PRESETS = Object.keys(QUALITY) as Preset[];
+/** The farthest any player's game draws, whatever its picture quality, in metres. */
+export const FARTHEST = Math.max(...PRESETS.map(p => QUALITY[p].draw));
 
 /** How many pixels to draw for each of the page's: no more than the preset's share of a sharp screen, nor more in all than a weak graphics chip can fill. */
 export const sharpness = (p: Preset, ratio: number, w: number, h: number): number => Math.min(ratio, QUALITY[p].pixelRatio, Math.sqrt(PIXELS[p] / Math.max(1, w * h)));
