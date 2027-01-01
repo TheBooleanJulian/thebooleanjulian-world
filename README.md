@@ -19,6 +19,9 @@ npm install github:TheBooleanJulian/thebooleanjulian-world#v0.1.0
   install).
 - Copy the built map into the game's public folder before dev, build and test, and keep the copy out of git:
   `node node_modules/@thebooleanjulian/world/tools/assets.mjs public`. The game then serves it as `/map/` and `/roads/`.
+- Engine sound runs live in an audio worklet. A game built with Vite must say where that file ends up, or its build plays the
+  older loops and warns in the console: `import worklet from '@thebooleanjulian/world/audio/sim/worklet.ts?worker&url'`, then
+  `new CarSound(volume, engine, worklet)`. `npm run listen` opens a page to compare the two, and `npm run match:levels` keeps them equally loud.
 - Pin a tag. A change here reaches a game only when that game moves to the new tag in a pull request.
 
 ## Rules
