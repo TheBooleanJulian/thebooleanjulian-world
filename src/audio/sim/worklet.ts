@@ -9,7 +9,7 @@ declare const sampleRate: number;
 declare const registerProcessor: (name: string, processor: unknown) => void;
 declare const AudioWorkletProcessor: { new (): { readonly port: MessagePort } };
 
-export type Message = { fit: VoiceSpec | null } | { meter: boolean } | { end: true };
+export type Message = { fit: VoiceSpec | null } | { meter: boolean } | { rest: boolean } | { end: true };
 /** Name, resting value and range of each parameter. ignition is 1 for on. */
 const PARAMS = [['revs', 0, 0, 20000], ['throttle', 0, 0, 1], ['ignition', 1, 0, 1], ['speed', 0, 0, 500], ['torque', 0, -1, 1]] as const;
 /** Seconds over which a voice fades when another takes its place. */
@@ -21,16 +21,17 @@ class VoiceProcessor extends AudioWorkletProcessor {
   constructor() {
     super();
     this.port.onmessage = (e: MessageEvent<Message>) => {
-      const m = e.data; if ('fit' in m) { this.next = m.fit && new VoiceSim(m.fit, sampleRate); this.changing = true; } else if ('meter' in m) this.metering = m.meter; else this.ended = true;
+      const m = e.data; if ('fit' in m) { this.next = m.fit && new VoiceSim(m.fit, sampleRate); this.changing = true; } else if ('meter' in m) this.metering = m.meter; else if ('rest' in m) this.resting = m.rest; else this.ended = true;
     };
   }
-  private changing = false;
+  private changing = false; private resting = false;
   process(_: Float32Array[][], outputs: Float32Array[][], p: Record<string, Float32Array>): boolean {
     const began = this.metering ? Date.now() : 0, out = outputs[0][0], n = out.length;
     if (this.changing && this.level <= 0) { this.now = this.next; this.next = null; this.changing = false; }
+    if (this.resting && this.level <= 0) return !this.ended;
     if (this.now) {
       this.now.set(p.revs[0], p.throttle[0], p.ignition[0] > 0.5, p.speed[0], p.torque[0]); this.now.render(out, 0, n);
-      const step = (this.changing || this.ended ? -1 : 1) / (FADE * sampleRate); let level = this.level;
+      const step = (this.changing || this.ended || this.resting ? -1 : 1) / (FADE * sampleRate); let level = this.level;
       for (let i = 0; i < n; i++) { level += step; level = level < 0 ? 0 : level > 1 ? 1 : level; out[i] *= level; } this.level = level;
     } else this.level = 0;
     // The clock only counts whole milliseconds, but over thousands of blocks the average comes out right.
