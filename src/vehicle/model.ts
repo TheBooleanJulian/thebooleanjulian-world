@@ -2,6 +2,7 @@ import { Wipers } from './wipers.ts';
 import * as THREE from 'three';
 import { curve, mirror, skin, type P } from './shape.ts';
 import type { VehicleSpec } from './spec.ts';
+import { DEFAULT_PLATE } from '../traffic/plates.ts';
 import { indoors as matt } from '../core/surface.ts';
 import { Interior } from './interior.ts';
 import { pool } from '../core/glow.ts';
@@ -57,8 +58,11 @@ export class CarModel {
   /** Lamps broken in a crash: front, back. */
   private broken = [false, false];
 
-  /** paint: pearl white by default. number: what the plates front and back read (STR for Straits Run). */
-  constructor(spec: VehicleSpec, paint = 0xf1f1ec, number = 'STR 4175 R') {
+  /** What the plates front and back read now, and every plate made for this car (each one's own texture, and whether it is flipped). */
+  private number = DEFAULT_PLATE; private plateMats: { m: THREE.MeshStandardMaterial; flip: boolean }[] = [];
+  /** paint: pearl white by default. number: what the plates front and back read (STR for Straits Run, see traffic/plates.ts). */
+  constructor(spec: VehicleSpec, paint = 0xf1f1ec, number = DEFAULT_PLATE) {
+    this.number = number;
     this.spec = spec;
     const { width: W, length: L } = spec.body, h = L / 2, base = -spec.cgHeight, wb = spec.wheelbase / 2, R = spec.wheelRadius + 0.045, axle = base + spec.wheelRadius;
     const pale = new THREE.Color(paint).getHSL({ h: 0, s: 0, l: 0 }).l > 0.75; // white and silver-white read as pearl, not as polished metal
@@ -155,11 +159,11 @@ export class CarModel {
     patch((u, v) => ({ x: (u - 0.5) * 0.74, y: lampMid(0) + 0.02 + v * 0.012 }), true, chrome, 1, 0.011); // chrome bar along its top
     patch((u, v) => { const yy = base + 0.27 + v * 0.23; return { x: (u * 2 - 1) * lowWidth(yy), y: yy }; }, true, trim, 1, 0.008, 18, 4); // lower grille
     for (const y of [0.31, 0.355, 0.4, 0.445]) patch((u, v) => { const yy = base + y + v * 0.014; return { x: (u * 2 - 1) * (lowWidth(yy) - 0.03), y: yy }; }, true, mesh, 1, 0.011);
-    box(0.5, 0.115, 0.02, 0, 0.385, faceZ(true, 0, base + 0.385) - 0.02, new THREE.MeshStandardMaterial({ map: plate(number), roughness: 0.5 })); // front number plate on the lower grille
+    box(0.5, 0.115, 0.02, 0, 0.385, faceZ(true, 0, base + 0.385) - 0.02, this.plateMat(number)); // front number plate on the lower grille
     // Back: long tail lamps that wrap round onto the wings, joined across the boot lid by a chrome strip, the plate below it, and a black strip and reflectors low on the bumper.
     const tailMid = (s: number) => base + curve([[0, 0.878], [0.6, 0.872], [1, 0.888]], s), tailThick = (s: number) => curve([[0, 0.06], [0.3, 0.076], [0.62, 0.1], [0.86, 0.06], [1, 0.014]], s);
     patch((u, v) => ({ x: (u - 0.5) * 0.62, y: tailMid(0) + (v - 0.5) * 0.02 }), false, chrome, 1, 0.011);
-    box(0.58, 0.15, 0.02, 0, 0.74, faceZ(false, 0, base + 0.74) + 0.002, dark); box(0.5, 0.115, 0.02, 0, 0.74, faceZ(false, 0, base + 0.74) + 0.012, new THREE.MeshStandardMaterial({ map: plate(number), roughness: 0.5 }));
+    box(0.58, 0.15, 0.02, 0, 0.74, faceZ(false, 0, base + 0.74) + 0.002, dark); box(0.5, 0.115, 0.02, 0, 0.74, faceZ(false, 0, base + 0.74) + 0.012, this.plateMat(number));
     patch((u, v) => ({ x: (u - 0.5) * 1.2, y: base + 0.36 + v * 0.06 }), false, trim, 1, 0.008);
     for (const x of [-1, 1]) {
       const amber = this.amber[x < 0 ? 0 : 1];
@@ -245,7 +249,7 @@ this.sideMirror(x, base, W, body, trim, dark, amber);
     const screen = (on: THREE.Object3D[]) => [-0.85, -0.7, -0.55, -0.4].flatMap(z => [-0.4, 0, 0.4].map(x => this.touch(on, new THREE.Vector3(x, 3, z), new THREE.Vector3(0, -1, 0))?.at.y ?? NaN)), before = screen(plain);
     for (const o of plain) { this.group.remove(o); o.geometry.dispose(); }
     this.high.position.y = fit.lamps; this.beam.position.y += fit.lamps; this.size.top = base + fit.fold;
-    this.panels = []; this.bits = this.bits.filter(b => stays.has(b.m)); root.updateWorldMatrix(true, true); const home = root.matrixWorld.clone().invert(), lined = this.lined = this.coat.clone(), known: Record<string, THREE.Material> = { Body: lined, Glass: this.glass, Headlights: this.head, Taillights: this.tail };
+    this.panels = []; this.bits = this.bits.filter(b => stays.has(b.m)); root.updateWorldMatrix(true, true); const home = root.matrixWorld.clone().invert(), lined = this.lined = this.coat.clone(), known: Record<string, THREE.Material> = { Body: lined, Glass: this.glass, Headlights: this.head, Taillights: this.tail, Plate: this.plateMat(this.number, false) };
     /** The meshes of one part, moved into this car's axes, or into those of the hinge at `from`. */
     const take = (name: string, into: THREE.Object3D = this.group, from?: THREE.Vector3): THREE.Mesh[] => { const part = root.getObjectByName(name), out: THREE.Mesh[] = []; part?.traverse(o => { if (!(o instanceof THREE.Mesh)) return; const own = o.material as THREE.MeshStandardMaterial; if (own.name === 'Body' && !lined.map) { lined.map = own.map; lined.needsUpdate = true; }
       const g = (o.geometry as THREE.BufferGeometry).clone().applyMatrix4(home.clone().multiply(o.matrixWorld)).translate(0, base, 0); if (from) g.translate(-from.x, -from.y, -from.z); const m = new THREE.Mesh(g, known[own.name] ?? own); m.castShadow = true; for (const q of [m.material].flat()) q.shadowSide = THREE.DoubleSide; into.add(m); out.push(m); g.computeBoundingBox(); const at = g.boundingBox!.getCenter(new THREE.Vector3()), end = at.z < 0 ? -1 : 1; if (into === this.group && (own.name === 'Plate' || (own.name === 'Wheels' && end < 0) || (name === 'Bumper_Front' && o.parent?.name === 'Plate_Front'))) { this.riders.push({ m, at, end, lie: NaN }); return; }
@@ -379,6 +383,15 @@ this.sideMirror(x, base, W, body, trim, dark, amber);
   private lamps() { const on = this.high.visible; this.beam.intensity = this.dark * (on ? 2600 : 900); this.head.color.setScalar(this.broken[0] ? 0.15 : on ? 5 : 0.85 + this.dark * 3); }
 
   /** Paints the car. colour -1: its usual pearl white. finish: an index into FINISHES. */
+  /** A plate's material: its text drawn as plate() draws it. flip: false for a Blender body's own plate, whose texture is laid out the glTF way. */
+  private plateMat(text: string, flip = true): THREE.MeshStandardMaterial {
+    const m = new THREE.MeshStandardMaterial({ map: plate(text, flip), roughness: 0.5 }); this.plateMats.push({ m, flip }); return m;
+  }
+  /** Writes another plate on this car, front and back, from now on (for the player's own plate). */
+  setNumber(text: string) {
+    this.number = text;
+    for (const { m, flip } of this.plateMats) { m.map?.dispose(); m.map = plate(text, flip); m.needsUpdate = true; }
+  }
   paint(colour: number, finish: number) { if (this.ready) colour = -1; this.worn = [colour, finish]; for (const m of this.lined ? [this.coat, this.lined] : [this.coat]) { m.color.setHex(colour < 0 ? 0xf1f1ec : colour); const usual = colour < 0 && !finish; m.metalness = usual ? 0.12 : [0.2, 0.85, 0, 0.1][finish]; m.roughness = usual ? 0.3 : [0.34, 0.27, 0.92, 0.28][finish]; m.clearcoat = finish === 2 ? 0 : 1; const pearl = finish === 3 ? 1 : 0; if ((m.iridescence > 0) !== !!pearl) m.needsUpdate = true; m.iridescence = pearl; m.iridescenceIOR = 1.9; m.iridescenceThicknessRange = [180, 520]; } }
   private coat!: THREE.MeshPhysicalMaterial;
   /** Another vehicle is being driven: this car's body is not drawn, but its lights and its interior still serve. */
@@ -413,10 +426,10 @@ this.sideMirror(x, base, W, body, trim, dark, amber);
   }
 }
 /** A Singapore number plate: white letters on black, shrunk to fit the plate's width. */
-function plate(text: string) {
+function plate(text: string, flipY = true) {
   const c = document.createElement('canvas'); c.width = 512; c.height = 116; const g = c.getContext('2d')!; g.fillStyle = '#0c0c0c'; g.fillRect(0, 0, 512, 116);
   g.fillStyle = '#f2f2f2'; g.font = '700 84px "IBM Plex Sans", Arial, sans-serif'; const wide = g.measureText?.(text)?.width ?? 0; if (wide > 476) g.font = `700 ${Math.floor((84 * 476) / wide)}px "IBM Plex Sans", Arial, sans-serif`;
-  g.textAlign = 'center'; g.textBaseline = 'middle'; g.fillText(text, 256, 62); const t = new THREE.CanvasTexture(c); t.colorSpace = THREE.SRGBColorSpace; t.anisotropy = 4; return t;
+  g.textAlign = 'center'; g.textBaseline = 'middle'; g.fillText(text, 256, 62); const t = new THREE.CanvasTexture(c); t.flipY = flipY; t.colorSpace = THREE.SRGBColorSpace; t.anisotropy = 4; return t;
 }
 function contact() {
   const c = document.createElement('canvas'); c.width = 64; c.height = 128; const g = c.getContext('2d')!; g.filter = 'blur(7px)'; g.fillStyle = 'rgba(0,0,0,.8)'; g.beginPath(); g.roundRect(13, 14, 38, 100, 10); g.fill(); return new THREE.CanvasTexture(c);
