@@ -1,0 +1,63 @@
+import { test } from 'node:test';
+import assert from 'node:assert/strict';
+import { DEFAULT_PLATE, LETTERS, PREFIX, plateText, serviceOf, sheetPlates } from '../src/traffic/plates.ts';
+import { DESIGNS } from '../src/traffic/designs.ts';
+
+const FORMAT = /^(DEF|BUS|POL|MED|FIR) \d{4} [A-Z]$/;
+
+test('each service has its prefix: army DEF, bus BUS, police POL, ambulance MED, fire FIR', () => {
+  assert.deepEqual(PREFIX, { army: 'DEF', bus: 'BUS', police: 'POL', ambulance: 'MED', fire: 'FIR' });
+});
+
+test('a plate reads PREFIX #### L: the prefix, a space, four digits, a space and one letter from the plate alphabet', () => {
+  for (const prefix of Object.values(PREFIX)) for (let i = 0; i < 200; i++) {
+    const text = plateText(prefix);
+    assert.match(text, FORMAT, text);
+    assert.ok(LETTERS.includes(text.at(-1)!), text);
+  }
+});
+
+test('a plate is ten characters long, with eight letters and digits in it, prefix included', () => {
+  for (const prefix of Object.values(PREFIX)) {
+    const text = plateText(prefix);
+    assert.equal(text.length, 10, text);
+    assert.equal(text.replace(/ /g, '').length, 8, text);
+  }
+});
+
+test('digits keep their leading zeros, and the top of the range gives 9999 and the last letter', () => {
+  assert.equal(plateText('POL', () => 0), 'POL 0000 A');
+  assert.equal(plateText('POL', () => 0.999999), `POL 9999 ${LETTERS.at(-1)}`);
+});
+
+test('a service sheet is the same every time for one seed, and every plate on it carries the prefix', () => {
+  const first = sheetPlates('FIR', 16, 4175);
+  assert.equal(first.length, 16);
+  assert.deepEqual(sheetPlates('FIR', 16, 4175), first);
+  assert.notDeepEqual(sheetPlates('FIR', 16, 4176), first);
+  for (const text of first) assert.match(text, FORMAT, text);
+});
+
+test('each service design has its service, and so its prefix', () => {
+  const expect: Record<string, string> = {
+    'rav-police': 'police', 'r1250-police': 'police', 'f800-police': 'police', fireeng: 'fire', 'pump-ladder': 'fire', cpl60: 'fire', redrhyno: 'fire', redscorpyon: 'fire',
+    ambul: 'ambulance', 'f55-ambulance': 'ambulance', 'everust-ouv': 'army', fivetonner: 'army', b12: 'bus', c6: 'bus', lm312: 'bus', k9: 'bus',
+  };
+  for (const [id, service] of Object.entries(expect)) {
+    const design = DESIGNS.find(d => d.id === id);
+    assert.ok(design, `no design ${id}`);
+    assert.equal(serviceOf(design), service, id);
+  }
+});
+
+test('every bus design is a bus, and an ordinary car is no service', () => {
+  for (const design of DESIGNS.filter(d => d.group === 'bus')) assert.equal(serviceOf(design), 'bus', design.id);
+  const aldis = DESIGNS.find(d => d.id === 'aldis');
+  assert.ok(aldis, 'no design aldis');
+  assert.equal(serviceOf(aldis), undefined);
+});
+
+test('the default plate is STR 4175 R, and it fits the limit of eight letters and digits', () => {
+  assert.equal(DEFAULT_PLATE, 'STR 4175 R');
+  assert.equal(DEFAULT_PLATE.replace(/ /g, '').length, 8);
+});
