@@ -10,7 +10,7 @@ import { OFF, SIGNS } from './services.ts';
 import { NUMBER } from './buses.ts';
 import { pool } from '../core/glow.ts';
 import { RICH, snowy } from '../core/surface.ts';
-import { PREFIX, serviceOf, sheetPlates, type ServiceKind } from './plates.ts';
+import { PREFIX, plateSlot, serviceOf, sheetPlates, trafficSheet, type ServiceKind } from './plates.ts';
 import { lights, type Beacon } from '../vehicle/beacons.ts';
 import { BODIES, FRAMES, loadShell, painted, SHELLS } from '../vehicle/shell.ts';
 import { shellShape } from './shells.ts';
@@ -34,10 +34,8 @@ function cluster(d: Design, end: number): [number, number] {
 /** Sixteen made-up number plates, one under another, in the Singapore style: white letters on black. Each vehicle shows one of them. */
 const PLATES = 16;
 function plateSheet(): THREE.Texture {
-  const c = document.createElement('canvas'); c.width = 512; c.height = 128 * PLATES; const g = c.getContext('2d')!, letters = 'ABCDEFGHJKLMPRSTUXYZ';
-  let seed = 4175; const rnd = () => (seed = (seed * 16807) % 2147483647) / 2147483647, pick = (s: string) => s[Math.floor(rnd() * s.length)];
-  for (let i = 0; i < PLATES; i++) { const y = i * 128; g.fillStyle = '#0c0c0c'; g.fillRect(0, y, 512, 128); g.strokeStyle = '#d8d8d8'; g.lineWidth = 4; g.strokeRect(8, y + 8, 496, 112);
-    const text = `S${pick(letters)}${pick(letters)} ${1 + Math.floor(rnd() * 9998)} ${pick(letters)}`; g.fillStyle = '#f0f0f0'; g.font = '700 74px "IBM Plex Sans", Arial, sans-serif'; g.textAlign = 'center'; g.textBaseline = 'middle'; g.fillText(text, 256, y + 66, 470); }
+  const c = document.createElement('canvas'); c.width = 512; c.height = 128 * PLATES; const g = c.getContext('2d')!;
+  trafficSheet(PLATES, 4175).forEach((text, i) => { const y = i * 128; g.fillStyle = '#0c0c0c'; g.fillRect(0, y, 512, 128); g.strokeStyle = '#d8d8d8'; g.lineWidth = 4; g.strokeRect(8, y + 8, 496, 112); g.fillStyle = '#f0f0f0'; g.font = '700 74px "IBM Plex Sans", Arial, sans-serif'; g.textAlign = 'center'; g.textBaseline = 'middle'; g.fillText(text, 256, y + 66, 470); });
   const t = new THREE.CanvasTexture(c); t.colorSpace = THREE.SRGBColorSpace; t.anisotropy = 4; return t;
 }
 /** One service's sheet: its plates, made up with the prefix (see traffic/plates.ts) and drawn as the traffic sheet is. */
@@ -223,7 +221,7 @@ export class Fleet {
       // The model was picked from the first digits of tint; the paint comes from later ones, so the two do not go together.
       o.paint.setColorAt(n, this.paintOf(a, c)); (o.paint.geometry.attributes.coat as THREE.InstancedBufferAttribute).setX(n, a.finish ?? 0);
       const dn = a.dents; o.dent.setXYZW(n, dn?.front ?? 0, dn?.rear ?? 0, dn?.frontLean ?? 0, dn?.rearLean ?? 0); o.flank.setXYZW(n, dn?.left ?? 0, dn?.leftAt ?? 0, dn?.right ?? 0, dn?.rightAt ?? 0); o.size.setXY(n, a.length / 2, a.width / 2); { const top = dn && (dn.frontOff || dn.rearOff) ? bumperTops(a.model) : null; o.lost.setXY(n, top && dn!.frontOff ? top[0] : 0, top && dn!.rearOff ? top[1] : 0); } const rolled = (a.rolled ?? 0) - a.speed * back; o.spin.setX(n, -(rolled / a.model.body.r) % (16 * Math.PI)); // whole turns of both the wheels and the pedals
-      if (o.plate) (o.plate.geometry.attributes.plate as THREE.InstancedBufferAttribute).setX(n, Math.floor(((a.tint * 7919 + a.id * 0.618) % 1) * PLATES));
+      if (o.plate) (o.plate.geometry.attributes.plate as THREE.InstancedBufferAttribute).setX(n, plateSlot(a.tint, a.id, PLATES));
       if (o.sign) (o.sign.geometry.attributes.row as THREE.InstancedBufferAttribute).setX(n, this.board.slot(a.sign ?? OFF)); if (o.ad) (o.ad.geometry.attributes.row as THREE.InstancedBufferAttribute).setX(n, (a.ad ?? 0) - 1);
       o.tail.setColorAt(n, a.braking ? c.setRGB(1.7, 0.02, 0.03) : c.setRGB(0.22 + (a.parked ? 0 : this.dark * 0.8), 0.01, 0.015)); o.meshes[3].setColorAt(n, c.setScalar(a.parked ? 0.5 / (0.8 + this.dark * 3) : 1));
       // A taxi's roof sign: green while it's free, red once it's hired.
