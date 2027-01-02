@@ -10,7 +10,7 @@ import { OFF, SIGNS } from './services.ts';
 import { NUMBER } from './buses.ts';
 import { pool } from '../core/glow.ts';
 import { RICH, snowy } from '../core/surface.ts';
-import { PREFIX, plateSlot, serviceOf, sheetPlates, trafficSheet, type ServiceKind } from './plates.ts';
+import { DEFAULT_PLATE, PREFIX, plateSlot, serviceOf, sheetPlates, trafficSheet, type ServiceKind } from './plates.ts';
 import { lights, type Beacon } from '../vehicle/beacons.ts';
 import { BODIES, FRAMES, loadShell, painted, SHELLS } from '../vehicle/shell.ts';
 import { shellShape } from './shells.ts';
@@ -33,14 +33,20 @@ function cluster(d: Design, end: number): [number, number] {
 
 /** Sixteen made-up number plates, one under another, in the Singapore style: white letters on black. Each vehicle shows one of them. */
 const PLATES = 16;
-function plateSheet(): THREE.Texture {
-  const c = document.createElement('canvas'); c.width = 512; c.height = 128 * PLATES; const g = c.getContext('2d')!;
-  trafficSheet(PLATES, 4175).forEach((text, i) => { const y = i * 128; g.fillStyle = '#0c0c0c'; g.fillRect(0, y, 512, 128); g.strokeStyle = '#d8d8d8'; g.lineWidth = 4; g.strokeRect(8, y + 8, 496, 112); g.fillStyle = '#f0f0f0'; g.font = '700 74px "IBM Plex Sans", Arial, sans-serif'; g.textAlign = 'center'; g.textBaseline = 'middle'; g.fillText(text, 256, y + 66, 470); });
+/** The rows of the traffic sheet: the sixteen made-up plates, then the player's own plate (row PLATES), which setPlayerPlate redraws. */
+const ROWS = PLATES + 1;
+/** Draws one plate into its row of a sheet. */
+function drawPlate(g: CanvasRenderingContext2D, i: number, text: string) {
+  const y = i * 128; g.fillStyle = '#0c0c0c'; g.fillRect(0, y, 512, 128); g.strokeStyle = '#d8d8d8'; g.lineWidth = 4; g.strokeRect(8, y + 8, 496, 112); g.fillStyle = '#f0f0f0'; g.font = '700 74px "IBM Plex Sans", Arial, sans-serif'; g.textAlign = 'center'; g.textBaseline = 'middle'; g.fillText(text, 256, y + 66, 470);
+}
+function plateSheet(): THREE.CanvasTexture {
+  const c = document.createElement('canvas'); c.width = 512; c.height = 128 * ROWS; const g = c.getContext('2d')!;
+  trafficSheet(PLATES, 4175).forEach((text, i) => drawPlate(g, i, text)); drawPlate(g, PLATES, DEFAULT_PLATE);
   const t = new THREE.CanvasTexture(c); t.colorSpace = THREE.SRGBColorSpace; t.anisotropy = 4; return t;
 }
 /** One service's sheet: its plates, made up with the prefix (see traffic/plates.ts) and drawn as the traffic sheet is. */
 function serviceSheet(prefix: string, seed: number): THREE.Texture {
-  const c = document.createElement('canvas'); c.width = 512; c.height = 128 * PLATES; const g = c.getContext('2d')!;
+  const c = document.createElement('canvas'); c.width = 512; c.height = 128 * ROWS; const g = c.getContext('2d')!;
   sheetPlates(prefix, PLATES, seed).forEach((text, i) => { const y = i * 128; g.fillStyle = '#0c0c0c'; g.fillRect(0, y, 512, 128); g.strokeStyle = '#d8d8d8'; g.lineWidth = 4; g.strokeRect(8, y + 8, 496, 112); g.fillStyle = '#f0f0f0'; g.font = '700 74px "IBM Plex Sans", Arial, sans-serif'; g.textAlign = 'center'; g.textBaseline = 'middle'; g.fillText(text, 256, y + 66, 470); });
   const t = new THREE.CanvasTexture(c); t.colorSpace = THREE.SRGBColorSpace; t.anisotropy = 4; return t;
 }
@@ -66,9 +72,9 @@ function rowMaterial(m: THREE.MeshBasicMaterial | THREE.MeshStandardMaterial, ro
   m.customProgramCacheKey = () => `rows-${key}`; return m;
 }
 /** A material that reads one plate from the sheet, picked per vehicle by the `plate` attribute. */
-function plateMaterial(map: THREE.Texture = plateSheet()): THREE.Material {
+function plateMaterial(map: THREE.Texture): THREE.Material {
   const m = new THREE.MeshStandardMaterial({ map, roughness: 0.5, side: THREE.DoubleSide });
-  m.onBeforeCompile = sh => { sh.vertexShader = sh.vertexShader.replace('#include <common>', '#include <common>\nattribute float plate;').replace('#include <uv_vertex>', `#include <uv_vertex>\n#ifdef USE_MAP\nvMapUv.y = (vMapUv.y + ${PLATES - 1}.0 - plate) / ${PLATES}.0;\n#endif`); };
+  m.onBeforeCompile = sh => { sh.vertexShader = sh.vertexShader.replace('#include <common>', '#include <common>\nattribute float plate;').replace('#include <uv_vertex>', `#include <uv_vertex>\n#ifdef USE_MAP\nvMapUv.y = (vMapUv.y + ${ROWS - 1}.0 - plate) / ${ROWS}.0;\n#endif`); };
   m.customProgramCacheKey = () => 'plate-sheet'; return m;
 }
 
@@ -133,6 +139,8 @@ interface Kit { /** Its own materials, on a Blender body. */ own?: THREE.Materia
  * vehicles nearest the camera are drawn from a detailed version of their model, with wrapped lamps, grilles, plates and spoked wheels. */
 export class Fleet {
   readonly group = new THREE.Group(); private board = new SignBoard();
+  /** The sheet of traffic plates, with the player's own plate in its last row. */
+  private sheet!: THREE.CanvasTexture;
   private sets = new Map<Design, { far: Kit; near: Kit | null; /** Drawn from its Blender body, which is light enough for near and far alike. */ worn?: boolean; roof?: [number, number]; beacons?: Beacon[]; room: number; tints: THREE.Color[]; plate: THREE.Material }>();
   /** Detailed versions are built the first time a model comes close, one per frame, so the game starts no slower and memory goes only to models that are seen. */
   private wanted = new Set<Design>(); private kit!: (s: Shape, room: number, map?: THREE.Texture | null, plateMat?: THREE.Material) => Kit;
@@ -149,7 +157,7 @@ export class Fleet {
     const side = THREE.DoubleSide, newPaint = () => RICH.on ? new THREE.MeshPhysicalMaterial({ metalness: 0.25, roughness: 0.42, clearcoat: 1, clearcoatRoughness: 0.05, side }) : new THREE.MeshStandardMaterial({ metalness: 0.35, roughness: 0.35, side }), newTrim = () => new THREE.MeshStandardMaterial({ vertexColors: true, metalness: 0.1, roughness: 0.45, side }), tail = new THREE.MeshBasicMaterial({ side });
     const finish = (map: THREE.Texture | null = null) => { const p = newPaint(), t = newTrim(); snowy(p, 0.68, true); glazed(t); bendable(p, 'paint'); bendable(t, 'trim'); pictured(p, map); pictured(t, map); return [p, t] as const; }, [paint, trim] = finish();
     this.headMat.side = side;
-    const plates = plateMaterial(); bendable(tail, 'tail'); bendable(this.headMat, 'head'); bendable(plates, 'plate'); const servicePlates = new Map<ServiceKind, THREE.Material>(); for (const [i, kind] of (Object.keys(PREFIX) as ServiceKind[]).entries()) { const m = plateMaterial(serviceSheet(PREFIX[kind], 4175 + i)); bendable(m, 'plate'); servicePlates.set(kind, m); } const plateOf = (d: Design): THREE.Material => { const kind = serviceOf(d); return kind ? servicePlates.get(kind)! : plates; }; const busSigns = rowMaterial(new THREE.MeshBasicMaterial({ map: this.board.texture, color: new THREE.Color(1.5, 1.5, 1.5), side }), SignBoard.ROWS, 'sign'), adverts = rowMaterial(new THREE.MeshStandardMaterial({ map: adSheet(), roughness: 0.6, side }), ADS, 'ad'); bendable(busSigns, 'sign'); bendable(adverts, 'ad');
+    this.sheet = plateSheet(); const plates = plateMaterial(this.sheet); bendable(tail, 'tail'); bendable(this.headMat, 'head'); bendable(plates, 'plate'); const servicePlates = new Map<ServiceKind, THREE.Material>(); for (const [i, kind] of (Object.keys(PREFIX) as ServiceKind[]).entries()) { const m = plateMaterial(serviceSheet(PREFIX[kind], 4175 + i)); bendable(m, 'plate'); servicePlates.set(kind, m); } const plateOf = (d: Design): THREE.Material => { const kind = serviceOf(d); return kind ? servicePlates.get(kind)! : plates; }; const busSigns = rowMaterial(new THREE.MeshBasicMaterial({ map: this.board.texture, color: new THREE.Color(1.5, 1.5, 1.5), side }), SignBoard.ROWS, 'sign'), adverts = rowMaterial(new THREE.MeshStandardMaterial({ map: adSheet(), roughness: 0.6, side }), ADS, 'ad'); bendable(busSigns, 'sign'); bendable(adverts, 'ad');
     const inst = (g: THREE.BufferGeometry, m: THREE.Material, shadow: boolean, room = most) => { const o = new THREE.InstancedMesh(g, m, room); o.frustumCulled = false; o.castShadow = shadow; if (shadow) m.shadowSide = THREE.DoubleSide; /* the bodies have no floor, so tops must cast too */ o.count = 0; o.visible = false; o.instanceMatrix.setUsage(THREE.DynamicDrawUsage); this.group.add(o); return o; };
     const kit = this.kit = (s: Shape, room: number, map?: THREE.Texture | null, plateMat: THREE.Material = plates): Kit => {
       const own = map === undefined ? undefined : finish(map), [paint2, trim2] = own ?? [paint, trim];
@@ -201,6 +209,10 @@ export class Fleet {
     if (frame) set.tints = [new THREE.Color(0xffffff)]; /* its paint is in its picture; the design's own colours are for the drawn body */ set.far = this.kit(shape, set.far.paint.instanceMatrix.count, map, set.plate); set.near = null; set.worn = true; set.roof = roof; set.beacons = beacons; this.wanted.delete(d);
     for (const k of old) for (const m of k?.meshes ?? []) { this.group.remove(m); m.geometry.dispose(); m.dispose(); }
   }
+  /** The player's own plate, shown on a car the player drives that is drawn here (a lorry or a motorcycle; see Vehicle.own). Redrawn at once. */
+  setPlayerPlate(text: string) {
+    const g = (this.sheet.image as HTMLCanvasElement).getContext('2d')!; drawPlate(g, PLATES, text); this.sheet.needsUpdate = true;
+  }
   /** A vehicle's body colour. One that comes ready painted, markings and all, keeps its own whatever was chosen for it. */
   paintOf(a: Vehicle, c = new THREE.Color()): THREE.Color { const t = this.sets.get(a.model)?.tints; return a.paint !== undefined && !painted(a.model.id) ? c.setHex(a.paint) : a.racer ? c.setHex(a.racer.paint) : a.taxi ? c.setHex(a.taxi.paint) : t ? c.copy(t[Math.floor(((a.tint * 9973) % 1) * t.length)]) : c.setHex(0xcccccc); }
   night(n: number) { this.dark = n; this.headMat.color.setScalar(0.8 + n * 3); }
@@ -221,7 +233,7 @@ export class Fleet {
       // The model was picked from the first digits of tint; the paint comes from later ones, so the two do not go together.
       o.paint.setColorAt(n, this.paintOf(a, c)); (o.paint.geometry.attributes.coat as THREE.InstancedBufferAttribute).setX(n, a.finish ?? 0);
       const dn = a.dents; o.dent.setXYZW(n, dn?.front ?? 0, dn?.rear ?? 0, dn?.frontLean ?? 0, dn?.rearLean ?? 0); o.flank.setXYZW(n, dn?.left ?? 0, dn?.leftAt ?? 0, dn?.right ?? 0, dn?.rightAt ?? 0); o.size.setXY(n, a.length / 2, a.width / 2); { const top = dn && (dn.frontOff || dn.rearOff) ? bumperTops(a.model) : null; o.lost.setXY(n, top && dn!.frontOff ? top[0] : 0, top && dn!.rearOff ? top[1] : 0); } const rolled = (a.rolled ?? 0) - a.speed * back; o.spin.setX(n, -(rolled / a.model.body.r) % (16 * Math.PI)); // whole turns of both the wheels and the pedals
-      if (o.plate) (o.plate.geometry.attributes.plate as THREE.InstancedBufferAttribute).setX(n, plateSlot(a.tint, a.id, PLATES));
+      if (o.plate) (o.plate.geometry.attributes.plate as THREE.InstancedBufferAttribute).setX(n, plateSlot(a.tint, a.id, PLATES, a.own));
       if (o.sign) (o.sign.geometry.attributes.row as THREE.InstancedBufferAttribute).setX(n, this.board.slot(a.sign ?? OFF)); if (o.ad) (o.ad.geometry.attributes.row as THREE.InstancedBufferAttribute).setX(n, (a.ad ?? 0) - 1);
       o.tail.setColorAt(n, a.braking ? c.setRGB(1.7, 0.02, 0.03) : c.setRGB(0.22 + (a.parked ? 0 : this.dark * 0.8), 0.01, 0.015)); o.meshes[3].setColorAt(n, c.setScalar(a.parked ? 0.5 / (0.8 + this.dark * 3) : 1));
       // A taxi's roof sign: green while it's free, red once it's hired.

@@ -63,6 +63,8 @@ export interface Racer { name: string; paint: number; route: Route; leg: number;
   nerve: number; design: Design; guard?: number; flashed?: number }
 export interface Vehicle extends Mover {
   racer?: Racer;
+  /** The player's own car, drawn here because it has no body of its own: it shows the player's plate (Fleet.setPlayerPlate). */
+  own?: boolean;
   id: number; kind: Kind; model: Design; tint: number; eager: number;
   strip: Strip; s: number; lat: number; lane: number; want: number; accel: number; braking: boolean;
   /** Indicator: -1 left, 1 right, 0 off. */

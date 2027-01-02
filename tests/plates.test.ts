@@ -83,3 +83,11 @@ test('each traffic vehicle takes its own plate from the sheet, by its id and tin
   assert.ok(new Set(slots.map(s => sheet[s])).size >= 12, 'vehicles show too few different plates');
   assert.notDeepEqual(Array.from({ length: 300 }, (_, id) => plateSlot(0.72, id, 16)), slots, 'another tint must reshuffle the plates');
 });
+
+test('the player\'s own car reads the row after the made-up plates, and no traffic vehicle does', () => {
+  for (let id = 0; id < 300; id++) {
+    assert.equal(plateSlot(0.31, id, 16, true), 16);
+    const slot = plateSlot(0.31, id, 16);
+    assert.ok(slot >= 0 && slot < 16, String(slot));
+  }
+});
