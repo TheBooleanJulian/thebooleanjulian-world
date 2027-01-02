@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { DEFAULT_PLATE, LETTERS, PREFIX, plateText, serviceOf, sheetPlates } from '../src/traffic/plates.ts';
+import { DEFAULT_PLATE, LETTERS, PREFIX, plateSlot, plateText, serviceOf, sheetPlates, trafficSheet } from '../src/traffic/plates.ts';
 import { DESIGNS } from '../src/traffic/designs.ts';
 
 const FORMAT = /^(DEF|BUS|POL|MED|FIR) \d{4} [A-Z]$/;
@@ -60,4 +60,26 @@ test('every bus design is a bus, and an ordinary car is no service', () => {
 test('the default plate is STR 4175 R, and it fits the limit of eight letters and digits', () => {
   assert.equal(DEFAULT_PLATE, 'STR 4175 R');
   assert.equal(DEFAULT_PLATE.replace(/ /g, '').length, 8);
+});
+
+test('the traffic sheet is made up in the S-and-two-letters style, the same every time, and never the player\'s default', () => {
+  const sheet = trafficSheet(16, 4175);
+  assert.equal(sheet.length, 16);
+  assert.deepEqual(trafficSheet(16, 4175), sheet);
+  for (let seed = 1; seed <= 300; seed++) for (const text of trafficSheet(16, seed)) {
+    const [head, digits, letter] = text.split(' ');
+    assert.ok(head.length === 3 && head[0] === 'S' && [...head.slice(1)].every(c => LETTERS.includes(c)), text);
+    assert.match(digits, /^[1-9]\d{0,3}$/, text);
+    assert.ok(LETTERS.includes(letter), text);
+    assert.notEqual(text, DEFAULT_PLATE, `seed ${seed} made the player's plate`);
+  }
+});
+
+test('each traffic vehicle takes its own plate from the sheet, by its id and tint, and keeps it', () => {
+  const sheet = trafficSheet(16, 4175);
+  const slots = Array.from({ length: 300 }, (_, id) => plateSlot(0.31, id, 16));
+  for (const s of slots) assert.ok(Number.isInteger(s) && s >= 0 && s < 16, String(s));
+  assert.deepEqual(Array.from({ length: 300 }, (_, id) => plateSlot(0.31, id, 16)), slots, 'the same vehicle must keep its plate');
+  assert.ok(new Set(slots.map(s => sheet[s])).size >= 12, 'vehicles show too few different plates');
+  assert.notDeepEqual(Array.from({ length: 300 }, (_, id) => plateSlot(0.72, id, 16)), slots, 'another tint must reshuffle the plates');
 });

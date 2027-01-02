@@ -41,3 +41,15 @@ export function sheetPlates(prefix: string, count: number, seed: number): string
   const rnd = () => (state = (state * 16807) % 2147483647) / 2147483647;
   return Array.from({ length: count }, () => plateText(prefix, rnd));
 }
+
+/** The traffic sheet's plates: an S, two letters, a space, one to four digits, a space and a letter, made up from the same seed every time. */
+export function trafficSheet(count: number, seed: number): string[] {
+  let state = seed;
+  const rnd = () => (state = (state * 16807) % 2147483647) / 2147483647, pick = () => LETTERS[Math.floor(rnd() * LETTERS.length)];
+  return Array.from({ length: count }, () => `S${pick()}${pick()} ${1 + Math.floor(rnd() * 9998)} ${pick()}`);
+}
+
+/** The row of a plate sheet a vehicle shows, from its tint and id: each vehicle has its own, and keeps it. */
+export function plateSlot(tint: number, id: number, count: number): number {
+  return Math.floor(((tint * 7919 + id * 0.618) % 1) * count);
+}
