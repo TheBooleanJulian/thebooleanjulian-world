@@ -49,7 +49,7 @@ export function trafficSheet(count: number, seed: number): string[] {
   return Array.from({ length: count }, () => `S${pick()}${pick()} ${1 + Math.floor(rnd() * 9998)} ${pick()}`);
 }
 
-/** The row of a plate sheet a vehicle shows, from its tint and id: each vehicle has its own, and keeps it. */
-export function plateSlot(tint: number, id: number, count: number): number {
-  return Math.floor(((tint * 7919 + id * 0.618) % 1) * count);
+/** The row of a plate sheet a vehicle shows, from its tint and id: each vehicle has its own, and keeps it. The player's own car reads the row after the `count` made-up ones (count itself). */
+export function plateSlot(tint: number, id: number, count: number, own = false): number {
+  return own ? count : Math.floor(((tint * 7919 + id * 0.618) % 1) * count);
 }
